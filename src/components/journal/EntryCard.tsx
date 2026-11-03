@@ -1,0 +1,115 @@
+import { useRef } from "react";
+import { Image } from "expo-image";
+import { Pressable, Text, View } from "react-native";
+
+import { CategoryChip } from "@/components/journal/CategoryChip";
+import { getCategory } from "@/constants/categories";
+import { colors, radius, shadows } from "@/theme/tokens";
+import type { JournalEntryWithAttachments } from "@/types/journal";
+import { formatEntryTime } from "@/utils/date";
+
+type EntryCardProps = {
+  entry: JournalEntryWithAttachments;
+  isLast: boolean;
+  onPress: (entry: JournalEntryWithAttachments) => void;
+  onLongPress: (entry: JournalEntryWithAttachments) => void;
+};
+
+export function EntryCard({
+  entry,
+  isLast,
+  onPress,
+  onLongPress,
+}: EntryCardProps) {
+  const displayTitle = entry.title.trim() || "Untitled moment";
+  const preview = entry.content.trim();
+  const time = formatEntryTime(entry.createdAt);
+  const thumbnail = entry.attachments[0];
+  const categoryLabel = getCategory(entry.category).label;
+  const longPressed = useRef(false);
+
+  return (
+    <View className="flex-row">
+      <View className="w-[52px] items-end pr-md">
+        <Text
+          style={{ marginTop: 17 }}
+          numberOfLines={1}
+          className="text-caption font-body-medium text-content-secondary"
+        >
+          {time}
+        </Text>
+      </View>
+
+      <View className="w-4 items-center">
+        <View
+          style={{ marginTop: 24 }}
+          className="h-2.5 w-2.5 rounded-pill bg-primary"
+        />
+        {!isLast ? (
+          <View className="mt-xs w-px flex-1 bg-divider" />
+        ) : null}
+      </View>
+
+      <Pressable
+        onPressIn={() => {
+          longPressed.current = false;
+        }}
+        onPress={() => {
+          if (!longPressed.current) {
+            onPress(entry);
+          }
+        }}
+        onLongPress={() => {
+          longPressed.current = true;
+          onLongPress(entry);
+        }}
+        delayLongPress={400}
+        accessibilityRole="button"
+        accessibilityLabel={`${time}, ${displayTitle}, ${categoryLabel}${
+          preview ? `, ${preview}` : ""
+        }`}
+        accessibilityHint="Opens this moment. Long press to delete it."
+        className="mb-lg ml-md flex-1 rounded-xxl border border-border bg-surface p-lg active:opacity-90"
+        style={shadows.card}
+      >
+        <View className="flex-row">
+          <View className="flex-1">
+            <Text
+              numberOfLines={2}
+              className="text-card font-heading text-content-primary"
+            >
+              {displayTitle}
+            </Text>
+            {preview ? (
+              <Text
+                numberOfLines={2}
+                className="mt-sm text-body font-body text-content-secondary"
+              >
+                {preview}
+              </Text>
+            ) : null}
+            <View className="mt-md">
+              <CategoryChip category={entry.category} />
+            </View>
+          </View>
+
+          {thumbnail ? (
+            <Image
+              source={{ uri: thumbnail.localUri }}
+              style={{
+                width: 80,
+                height: 80,
+                borderRadius: radius.lg,
+                backgroundColor: colors.surface.secondary,
+                marginLeft: 12,
+              }}
+              contentFit="cover"
+              transition={150}
+              accessibilityLabel="Attached photograph"
+            />
+          ) : null}
+        </View>
+      </Pressable>
+    </View>
+  );
+}

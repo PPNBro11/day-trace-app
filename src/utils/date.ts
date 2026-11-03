@@ -1,0 +1,118 @@
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export function pad(value: number): string {
+  return value < 10 ? `0${value}` : String(value);
+}
+
+export function toDateKey(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function isDateKey(value: unknown): value is string {
+  if (typeof value !== "string" || !DATE_KEY_PATTERN.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(year, month - 1, day, 12, 0, 0, 0);
+  return (
+    parsed.getFullYear() === year &&
+    parsed.getMonth() === month - 1 &&
+    parsed.getDate() === day
+  );
+}
+
+export function fromDateKey(dateKey: string): Date {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day, 12, 0, 0, 0);
+}
+
+export function todayKey(at: Date = new Date()): string {
+  return toDateKey(at);
+}
+
+export function isSelectableDate(
+  dateKey: string,
+  today: string,
+  datesWithEntries: ReadonlySet<string>,
+): boolean {
+  if (!isDateKey(dateKey) || !isDateKey(today)) {
+    return false;
+  }
+
+  if (dateKey === today) {
+    return true;
+  }
+
+  if (dateKey > today) {
+    return false;
+  }
+
+  return datesWithEntries.has(dateKey);
+}
+
+export function addDays(date: Date, amount: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + amount);
+  return next;
+}
+
+export function addDaysToKey(dateKey: string, amount: number): string {
+  return toDateKey(addDays(fromDateKey(dateKey), amount));
+}
+
+export function startOfWeekMonday(date: Date): Date {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+  const day = start.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  start.setDate(start.getDate() + diff);
+  return start;
+}
+
+export function getWeekDays(weekStart: Date): Date[] {
+  return Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+}
+
+export function getDayOfYear(date: Date): number {
+  const start = new Date(date.getFullYear(), 0, 1);
+  const diff = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) -
+    Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+  return Math.floor(diff / 86_400_000);
+}
+
+export function formatWeekdayShort(date: Date): string {
+  return date.toLocaleDateString(undefined, { weekday: "short" });
+}
+
+export function formatHeaderDate(date: Date): string {
+  return date
+    .toLocaleDateString(undefined, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    })
+    .toUpperCase();
+}
+
+export function formatLongDate(date: Date): string {
+  return date.toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+export function formatEntryTime(isoTimestamp: string): string {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return date.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export function isSameDayKey(dateKey: string, comparisonKey: string): boolean {
+  return dateKey === comparisonKey;
+}
