@@ -1,18 +1,13 @@
 import { Text, View } from "react-native";
 
+import { formatStreakLabel } from "@/utils/format";
+
 type StreakPillProps = {
   streak: number;
 };
 
-function getStreakLabel(streak: number): string {
-  if (streak <= 0) {
-    return "No streak yet";
-  }
-  return `${streak}-day streak`;
-}
-
 export function StreakPill({ streak }: StreakPillProps) {
-  const label = getStreakLabel(streak);
+  const label = formatStreakLabel(streak);
 
   return (
     <View

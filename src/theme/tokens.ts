@@ -41,6 +41,15 @@ export interface AppColors {
     bubble: string;
     activeIcon: string;
   };
+  scene: {
+    sky: string;
+    sun: string;
+    hillBack: string;
+    hillFront: string;
+  };
+  quotePanel: {
+    authorText: string;
+  };
   success: string;
   error: string;
 }
@@ -93,6 +102,17 @@ const lightColors: AppColors = {
     bubble: "#FAE9DE",
     activeIcon: "#C8754D",
   },
+  // Hills-and-sun scene behind the quote card, sampled from the light mockup.
+  scene: {
+    sky: "#FAE9DE",
+    sun: "#F2D5C5",
+    hillBack: "#C8754D",
+    hillFront: "#A95C3D",
+  },
+  quotePanel: {
+    // Darker than content.secondary so the author line keeps 4.5:1 on the frosted panel.
+    authorText: "#5A544D",
+  },
   success: "#64866A",
   error: "#C75B52",
 };
@@ -135,6 +155,16 @@ const darkColors: AppColors = {
     activeLabel: "#F2D5C5",
     bubble: "#4C3326",
     activeIcon: "#C8754D",
+  },
+  // Same scene as light mode, sampled from the dark mockup (tints over Deep Cocoa).
+  scene: {
+    sky: "#382920",
+    sun: "#603E2D",
+    hillBack: "#AB6442",
+    hillFront: "#673B28",
+  },
+  quotePanel: {
+    authorText: "#B5AEA3",
   },
   success: "#A9C4A9",
   error: "#E8A19A",
@@ -222,6 +252,11 @@ export type ThemeVariables = {
   "--color-tab-bar-active-label": string;
   "--color-tab-bar-bubble": string;
   "--color-tab-bar-active-icon": string;
+  "--color-scene-sky": string;
+  "--color-scene-sun": string;
+  "--color-scene-hill-back": string;
+  "--color-scene-hill-front": string;
+  "--color-quote-panel-author-text": string;
   "--color-success": string;
   "--color-error": string;
 };
@@ -253,6 +288,11 @@ function createThemeVariables(paletteColors: AppColors): ThemeVariables {
     "--color-tab-bar-active-label": paletteColors.tabBar.activeLabel,
     "--color-tab-bar-bubble": paletteColors.tabBar.bubble,
     "--color-tab-bar-active-icon": paletteColors.tabBar.activeIcon,
+    "--color-scene-sky": paletteColors.scene.sky,
+    "--color-scene-sun": paletteColors.scene.sun,
+    "--color-scene-hill-back": paletteColors.scene.hillBack,
+    "--color-scene-hill-front": paletteColors.scene.hillFront,
+    "--color-quote-panel-author-text": paletteColors.quotePanel.authorText,
     "--color-success": paletteColors.success,
     "--color-error": paletteColors.error,
   };

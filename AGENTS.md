@@ -96,7 +96,7 @@ Expo SQLite is responsible for:
 - Storing attachment metadata.
 - Supporting offline search.
 - Tracking entry modification timestamps.
-- Maintaining locally available calendar data.
+- Maintaining locally available date indexes for Home and Journal summaries.
 - Managing database migrations.
 - Supporting data export and backup operations.
 
@@ -324,12 +324,12 @@ Use bottom tab navigation.
 
 The primary navigation should contain:
 
-1. Home / Journal.
-2. Calendar.
+1. Home.
+2. Journal.
 3. Search.
 4. Settings.
 
-Use Expo Router with a consistent tab layout.
+Home is the initial tab, so opening the application lands on the daily overview. Use Expo Router with a consistent tab layout.
 
 The journal editor should be accessible without unnecessarily complicating the tab navigation.
 
@@ -421,26 +421,50 @@ Do not delete an image that is still referenced by another record.
 
 ---
 
-# 7. Calendar
+# 7. Home
 
-Implement a simple monthly calendar.
+Home is the default tab and gives a calm overview of today without duplicating the Journal screen.
 
 Required functionality:
 
-- Navigate between months.
-- Identify today's date.
-- Display subtle entry indicators.
-- Select dates.
-- View entries associated with a date.
-- Navigate quickly back to today.
+- Show today's date and a time-of-day greeting (morning, afternoon or evening).
+- Show one bundled quote with its attribution.
+- Show today's journal prompt with a direct way to start writing.
+- Show a compact week view with an indicator for each day that has an entry.
+- Show the current writing streak.
+- Offer a link back to the most recent entry, preferring a memory from the same day a year earlier when one exists.
 
-Calendar data must be obtained from SQLite.
+## 7.1 Quotes
+
+Quotes are bundled with the application and work entirely offline.
+
+- Do not fetch quotes from a network or remote API.
+- Choose a quote only when the app opens or returns to the foreground after a meaningful absence, not on tab switches, rotation, theme changes or re-renders.
+- Rotate through the bundled list in a shuffled order so every quote appears before any repeats.
+- Never show the same quote twice in a row.
+- Persist the rotation position locally so a restart continues where it left off.
+- Keep quote text concise and attributions accurate. Do not invent an author.
+- Fade the text in briefly when the quote changes, and change it instantly when reduced motion is enabled.
+
+## 7.2 Data
+
+Home data must be obtained from SQLite.
 
 Do not introduce remote queries or network dependencies.
 
-Use efficient date indexing and avoid unnecessary calendar re-renders.
+Reuse the existing journal and prompt services rather than duplicating date or streak logic.
 
 Use consistent date handling and account for local timezone boundaries.
+
+Keep the summary cheap to compute: load it when the tab regains focus, avoid loading every attachment, and let the screen scroll with enough bottom padding for the floating tab bar.
+
+## 7.3 Accessibility
+
+- Expose the quote as a single element labelled with its text and author.
+- Hide purely decorative artwork from screen readers.
+- Label every interactive target and keep touch targets at least 44px.
+- Describe week indicators in words, not colour alone.
+- Maintain readable contrast and tolerate large font settings.
 
 ---
 
@@ -963,7 +987,7 @@ Optimise for ordinary Android and iOS devices.
 Pay attention to:
 
 - Large journal lists.
-- Calendar rendering.
+- Home summary rendering (quote, week dots, memories).
 - SQLite query performance.
 - Image loading.
 - Filesystem operations.
@@ -1119,16 +1143,22 @@ Test:
 - Correct date association.
 - Persistence after application restarts.
 
-## 20.2 Calendar
+## 20.2 Home
 
 Test:
 
-- Month navigation.
-- Today's date.
-- Entry indicators.
-- Selecting dates.
-- Empty dates.
-- Timezone boundaries.
+- Today's date and greeting.
+- Quote selection on app open and on a foreground return after a meaningful absence.
+- The quote stays put across tab switches, rotation and theme changes.
+- A full quote cycle shows every quote once with no immediate repeat.
+- The rotation position survives an application restart.
+- Today's prompt opens the editor with the prompt attached.
+- Week indicators match entries stored in SQLite.
+- The streak label matches the Journal streak pill.
+- The memory card prefers an entry from one year ago and otherwise shows the most recent entry, hiding only when the journal is empty.
+- The memory card label matches the entry's date.
+- Empty and error states, and the inline retry.
+- Reduced motion and large font settings.
 
 ## 20.3 Attachments
 
@@ -1319,8 +1349,8 @@ Tasks:
 
 - Configure or extend Expo Router.
 - Implement bottom tabs.
+- Create the home screen and its navigation.
 - Create the main journal screen.
-- Create calendar navigation.
 - Create search navigation.
 - Create settings navigation.
 
@@ -1364,21 +1394,23 @@ Completion criteria:
 - Entries survive application restarts.
 - Local changes are reliably persisted.
 
-## Phase 6 — Calendar
+## Phase 6 — Home
 
 Tasks:
 
-- Implement monthly navigation.
-- Display entry indicators.
-- Support date selection.
-- Display entries for selected dates.
-- Add quick navigation to today.
+- Implement the date and greeting header.
+- Add the rotating offline quote and persist its position.
+- Show today's prompt and link it to the editor.
+- Add the weekly write indicators and streak.
+- Add the one-year-ago memory card.
+- Add loading, empty and error states with an inline retry.
 
 Completion criteria:
 
-- Calendar reflects local journal data.
-- Date selection works correctly.
-- Timezone boundaries are handled.
+- Home reflects local journal data.
+- Quotes rotate without repeats and work offline.
+- Date handling is correct across timezone boundaries.
+- The screen remains readable with large fonts and reduced motion.
 
 ## Phase 7 — Photo Attachments
 

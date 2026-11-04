@@ -70,7 +70,7 @@ export default function OnboardingScreen() {
   );
 
   const finish = useCallback(() => {
-    router.replace("/(tabs)/journal");
+    router.replace("/(tabs)/home");
   }, [router]);
 
   const advance = useCallback(() => {

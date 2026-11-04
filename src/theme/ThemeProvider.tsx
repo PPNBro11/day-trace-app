@@ -14,6 +14,7 @@ import {
   Appearance,
   StyleSheet,
   View,
+  useAnimatedValue,
   useColorScheme,
 } from "react-native";
 import * as SystemUI from "expo-system-ui";
@@ -55,7 +56,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     useState<ThemePreference>("system");
   const [ready, setReady] = useState(false);
   const [overlayColor, setOverlayColor] = useState<string | null>(null);
-  const overlayOpacity = useRef(new Animated.Value(0)).current;
+  const overlayOpacity = useAnimatedValue(0);
   const previousScheme = useRef<ThemeScheme>(
     systemScheme === "dark" ? "dark" : "light",
   );
@@ -202,7 +203,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     zIndex: 100,
   },
 });

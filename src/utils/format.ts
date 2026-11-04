@@ -20,3 +20,11 @@ export function numberToWord(value: number): string {
   }
   return String(value);
 }
+
+/** Shared streak wording so Home and the Journal pill always agree. */
+export function formatStreakLabel(streak: number): string {
+  if (streak <= 0) {
+    return "No streak yet";
+  }
+  return `${streak}-day streak`;
+}

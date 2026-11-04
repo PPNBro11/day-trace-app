@@ -1,10 +1,14 @@
 import { Tabs } from "expo-router/js-tabs";
 import BookOpen from "lucide-react-native/icons/book-open";
-import CalendarDays from "lucide-react-native/icons/calendar-days";
+import House from "lucide-react-native/icons/house";
 import Search from "lucide-react-native/icons/search";
 import Settings from "lucide-react-native/icons/settings";
 
 import { FloatingTabBar } from "@/components/navigation/FloatingTabBar";
+
+export const unstable_settings = {
+  initialRouteName: "home",
+};
 
 export default function TabsLayout() {
   return (
@@ -15,20 +19,20 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
+        name="home"
+        options={{
+          title: "Home",
+          tabBarIcon: ({ color, size }) => (
+            <House color={color} size={size} strokeWidth={2} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="journal"
         options={{
           title: "Journal",
           tabBarIcon: ({ color, size }) => (
             <BookOpen color={color} size={size} strokeWidth={2} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="calendar"
-        options={{
-          title: "Calendar",
-          tabBarIcon: ({ color, size }) => (
-            <CalendarDays color={color} size={size} strokeWidth={2} />
           ),
         }}
       />

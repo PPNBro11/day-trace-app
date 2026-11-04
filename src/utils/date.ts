@@ -30,6 +30,49 @@ export function todayKey(at: Date = new Date()): string {
   return toDateKey(at);
 }
 
+/**
+ * Time-of-day greeting for the Home header.
+ * Morning runs 5:00–11:59, afternoon 12:00–17:59, evening 18:00–4:59.
+ */
+export function getGreeting(at: Date = new Date()): string {
+  const hour = at.getHours();
+
+  if (hour >= 5 && hour < 12) {
+    return "Good morning";
+  }
+
+  if (hour >= 12 && hour < 18) {
+    return "Good afternoon";
+  }
+
+  return "Good evening";
+}
+
+/**
+ * Moves a calendar date by whole years, clamping to the last day of the month
+ * so 29 February does not roll over into March.
+ */
+export function shiftYears(dateKey: string, years: number): string {
+  const date = fromDateKey(dateKey);
+  const targetYear = date.getFullYear() + years;
+  const targetMonth = date.getMonth();
+  const lastDayOfMonth = new Date(
+    targetYear,
+    targetMonth + 1,
+    0,
+    12,
+  ).getDate();
+
+  return toDateKey(
+    new Date(
+      targetYear,
+      targetMonth,
+      Math.min(date.getDate(), lastDayOfMonth),
+      12,
+    ),
+  );
+}
+
 export function isSelectableDate(
   dateKey: string,
   today: string,
@@ -115,4 +158,60 @@ export function formatEntryTime(isoTimestamp: string): string {
 
 export function isSameDayKey(dateKey: string, comparisonKey: string): boolean {
   return dateKey === comparisonKey;
+}
+
+/**
+ * Short, human phrase for when an entry was written, used by the Home memory
+ * card. Whole days are compared in UTC so DST changes cannot shift the result.
+ */
+export function formatRelativeDay(
+  dateKey: string,
+  today: string,
+): string {
+  const date = fromDateKey(dateKey);
+  const todayDate = fromDateKey(today);
+  const dayDiff = Math.round(
+    (Date.UTC(
+      todayDate.getFullYear(),
+      todayDate.getMonth(),
+      todayDate.getDate(),
+    ) -
+      Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) /
+      86_400_000,
+  );
+
+  if (dayDiff <= 0) {
+    return "today";
+  }
+
+  if (dayDiff === 1) {
+    return "yesterday";
+  }
+
+  if (dayDiff < 7) {
+    return `${dayDiff} days ago`;
+  }
+
+  if (dayDiff < 28) {
+    const weeks = Math.round(dayDiff / 7);
+    return weeks <= 1 ? "last week" : `${weeks} weeks ago`;
+  }
+
+  const sameMonthAndDay =
+    date.getMonth() === todayDate.getMonth() &&
+    date.getDate() === todayDate.getDate();
+
+  if (sameMonthAndDay) {
+    const years = todayDate.getFullYear() - date.getFullYear();
+
+    if (years >= 1) {
+      return years === 1 ? "1 year ago" : `${years} years ago`;
+    }
+  }
+
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }

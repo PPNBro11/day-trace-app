@@ -142,6 +142,29 @@ export async function getEntryDates(): Promise<string[]> {
   return rows.map((row) => row.entry_date);
 }
 
+/**
+ * The newest entry in the journal, used by Home when there is no entry from a
+ * previous year to resurface. Returns null only when the journal is empty.
+ */
+export async function getMostRecentEntry(): Promise<JournalEntryWithAttachments | null> {
+  const database = await getDatabase();
+  const row = await database.getFirstAsync<JournalEntryRow>(
+    `SELECT id, title, content, entry_date, category, prompt_id, created_at, updated_at
+     FROM journal_entries
+     ORDER BY entry_date DESC, created_at DESC
+     LIMIT 1`,
+  );
+
+  if (!row) {
+    return null;
+  }
+
+  const entry = mapEntry(row);
+  const attachmentsByEntry = await getAttachmentsByEntry([entry.id]);
+
+  return withAttachments([entry], attachmentsByEntry)[0];
+}
+
 export async function createEntry(
   input: JournalEntryInput,
   entryDate: string,
