@@ -151,7 +151,7 @@ export function EntryEditor({
         <TextInput
           value={title}
           onChangeText={setTitle}
-          placeholder="Give this moment a title"
+          placeholder="Title"
           placeholderTextColor={colors.content.secondary}
           accessibilityLabel="Moment title"
           className="mt-lg text-display font-display-heavy text-content-primary"

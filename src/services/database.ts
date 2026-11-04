@@ -43,6 +43,17 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 2,
+    up: async (database) => {
+      await database.execAsync(`
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY NOT NULL,
+          value TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;

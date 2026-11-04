@@ -27,7 +27,7 @@ import {
   getStreak,
 } from "@/services/journalService";
 import { getPromptForToday } from "@/services/promptService";
-import { colors, shadows } from "@/theme/tokens";
+import { useTheme } from "@/theme/ThemeProvider";
 import type { JournalEntryWithAttachments } from "@/types/journal";
 import {
   formatHeaderDate,
@@ -54,6 +54,7 @@ function momentsCopy(count: number, isToday: boolean): string {
 export default function JournalScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, shadows } = useTheme();
   const tabBarSpace = getFloatingTabBarSpace(insets.bottom, 96);
   const fabBottom = getFloatingTabBarSpace(insets.bottom, 0) + 16;
   const today = todayKey();
@@ -189,14 +190,14 @@ export default function JournalScreen() {
         className="flex-1 bg-background px-xl"
         style={{ paddingTop: insets.top + 16, paddingBottom: tabBarSpace }}
       >
-        <Text className="text-caption font-body-medium uppercase tracking-widest text-primary-dark">
+        <Text className="text-caption font-body-medium uppercase tracking-widest text-accent-text">
           {formatHeaderDate(fromDateKey(selectedDate))}
         </Text>
         <Text className="mt-xs text-hero font-display-heavy text-content-primary">
           Journal
         </Text>
         <EmptyState
-          icon={<CircleAlert color={colors.primary.dark} size={28} />}
+          icon={<CircleAlert color={colors.accent.text} size={28} />}
           title="We couldn't open your journal"
           description="Your moments are stored on this device. Please try again."
           actionLabel="Try again"
@@ -231,7 +232,7 @@ export default function JournalScreen() {
               className="px-xl"
               style={{ paddingTop: insets.top + 12 }}
             >
-              <Text className="text-caption font-body-medium uppercase tracking-widest text-primary-dark">
+              <Text className="text-caption font-body-medium uppercase tracking-widest text-accent-text">
                 {formatHeaderDate(fromDateKey(selectedDate))}
               </Text>
               <View className="mt-xs flex-row items-end">
@@ -266,7 +267,7 @@ export default function JournalScreen() {
         }
         ListEmptyComponent={
           <EmptyState
-            icon={<BookOpen color={colors.primary.dark} size={28} />}
+            icon={<BookOpen color={colors.accent.text} size={28} />}
             title={isToday ? "A quiet page" : "Nothing here yet"}
             description={
               isToday
@@ -297,7 +298,11 @@ export default function JournalScreen() {
         className="absolute right-xl h-14 w-14 items-center justify-center rounded-full bg-primary active:opacity-90"
         style={[shadows.floating, { bottom: fabBottom }]}
       >
-        <Plus color={colors.surface.DEFAULT} size={26} strokeWidth={2.5} />
+        <Plus
+          color={colors.content.onPrimary}
+          size={26}
+          strokeWidth={2.5}
+        />
       </Pressable>
     </View>
   );

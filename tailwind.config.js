@@ -1,5 +1,5 @@
 const {
-  colors,
+  themeColors,
   spacing,
   radius,
   typography,
@@ -24,7 +24,7 @@ module.exports = {
   darkMode: "class",
   theme: {
     extend: {
-      colors,
+      colors: themeColors,
       spacing: pxScale(spacing),
       borderRadius: pxScale(radius),
       fontFamily: {

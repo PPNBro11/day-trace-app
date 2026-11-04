@@ -32,7 +32,8 @@ import {
   FLOATING_TAB_BAR_HEIGHT,
   FLOATING_TAB_BAR_HORIZONTAL_INSET,
 } from "@/constants/navigation";
-import { colors, shadows, typography } from "@/theme/tokens";
+import { useTheme } from "@/theme/ThemeProvider";
+import { typography } from "@/theme/tokens";
 
 const ICON_SIZE = 22;
 const COLOR_FADE_DURATION = 170;
@@ -77,6 +78,7 @@ function TabItem({
   onLongPress,
   onLayout,
 }: TabItemProps) {
+  const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
   const colorProgress = useSharedValue(focused ? 1 : 0);
   const iconScale = useSharedValue(focused ? 1 : reduceMotion ? 1 : 0.9);
@@ -181,6 +183,7 @@ export function FloatingTabBar({
   navigateToTab,
   insets,
 }: BottomTabBarProps) {
+  const { colors, shadows, blurTint } = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const [tabLayouts, setTabLayouts] = useState<(TabLayout | undefined)[]>([]);
@@ -315,7 +318,7 @@ export function FloatingTabBar({
       {Platform.OS !== "android" ? (
         <View pointerEvents="none" style={styles.glassClip}>
           <BlurView
-            tint="light"
+            tint={blurTint}
             intensity={65}
             style={StyleSheet.absoluteFill}
           />
@@ -348,6 +351,7 @@ export function FloatingTabBar({
               styles.bubble,
               {
                 width: bubbleWidth,
+                backgroundColor: colors.primary.apricot,
                 transformOrigin:
                   travelDirection === "right" ? "right center" : "left center",
               },
@@ -448,6 +452,5 @@ const styles = StyleSheet.create({
     top: (FLOATING_TAB_BAR_HEIGHT - FLOATING_TAB_BAR_BUBBLE_HEIGHT) / 2,
     left: 0,
     borderRadius: BUBBLE_RADIUS,
-    backgroundColor: colors.primary.apricot,
   },
 });
