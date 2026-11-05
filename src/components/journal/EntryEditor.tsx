@@ -14,14 +14,16 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CATEGORIES } from "@/constants/categories";
+import { MoodSelector } from "@/components/journal/MoodSelector";
 import { colors } from "@/theme/tokens";
-import type { CategoryId } from "@/types/journal";
+import type { CategoryId, MoodId } from "@/types/journal";
 import { formatLongDate, fromDateKey } from "@/utils/date";
 
 type EntryEditorValues = {
   title: string;
   content: string;
   category: CategoryId;
+  mood: MoodId | null;
 };
 
 type EntryEditorProps = {
@@ -30,6 +32,7 @@ type EntryEditorProps = {
   initialTitle?: string;
   initialContent?: string;
   initialCategory?: CategoryId;
+  initialMood: MoodId | null;
   promptText?: string | null;
   onSubmit: (values: EntryEditorValues) => Promise<void>;
 };
@@ -40,6 +43,7 @@ export function EntryEditor({
   initialTitle = "",
   initialContent = "",
   initialCategory = "other",
+  initialMood,
   promptText,
   onSubmit,
 }: EntryEditorProps) {
@@ -48,13 +52,15 @@ export function EntryEditor({
   const [title, setTitle] = useState(initialTitle);
   const [content, setContent] = useState(initialContent);
   const [category, setCategory] = useState<CategoryId>(initialCategory);
+  const [mood, setMood] = useState<MoodId | null>(initialMood);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isDirty =
     title !== initialTitle ||
     content !== initialContent ||
-    category !== initialCategory;
+    category !== initialCategory ||
+    mood !== initialMood;
 
   const canSave = title.trim().length > 0 || content.trim().length > 0;
 
@@ -91,6 +97,7 @@ export function EntryEditor({
         title: title.trim(),
         content: content.trim(),
         category,
+        mood,
       });
     } catch {
       setError("We couldn't save this moment. Please try again.");
@@ -158,6 +165,13 @@ export function EntryEditor({
           style={{ padding: 0 }}
           returnKeyType="next"
         />
+
+        <View className="mt-lg">
+          <Text className="text-caption font-body-medium uppercase tracking-widest text-primary-dark">
+            How are you feeling?
+          </Text>
+          <MoodSelector value={mood} onChange={setMood} />
+        </View>
 
         <TextInput
           value={content}

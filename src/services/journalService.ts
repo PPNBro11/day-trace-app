@@ -1,10 +1,12 @@
 import { getCategory, isCategoryId } from "../constants/categories";
+import { isMoodId } from "../constants/moods";
 import type {
   CategoryId,
   JournalEntry,
   JournalEntryInput,
   JournalEntryUpdate,
   JournalEntryWithAttachments,
+  MoodId,
   PhotoAttachment,
 } from "../types/journal";
 import { addDaysToKey, todayKey } from "../utils/date";
@@ -17,6 +19,7 @@ interface JournalEntryRow {
   content: string;
   entry_date: string;
   category: string;
+  mood: string | null;
   prompt_id: string | null;
   created_at: string;
   updated_at: string;
@@ -36,6 +39,7 @@ function mapEntry(row: JournalEntryRow): JournalEntry {
     content: row.content,
     entryDate: row.entry_date,
     category: getCategory(row.category).id,
+    mood: isMoodId(row.mood) ? row.mood : null,
     promptId: row.prompt_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -95,7 +99,7 @@ export async function getEntriesForDate(
 ): Promise<JournalEntryWithAttachments[]> {
   const database = await getDatabase();
   const rows = await database.getAllAsync<JournalEntryRow>(
-    `SELECT id, title, content, entry_date, category, prompt_id, created_at, updated_at
+    `SELECT id, title, content, entry_date, category, mood, prompt_id, created_at, updated_at
      FROM journal_entries
      WHERE entry_date = ?
      ORDER BY created_at ASC`,
@@ -115,7 +119,7 @@ export async function getEntryById(
 ): Promise<JournalEntryWithAttachments | null> {
   const database = await getDatabase();
   const row = await database.getFirstAsync<JournalEntryRow>(
-    `SELECT id, title, content, entry_date, category, prompt_id, created_at, updated_at
+    `SELECT id, title, content, entry_date, category, mood, prompt_id, created_at, updated_at
      FROM journal_entries
      WHERE id = ?`,
     id,
@@ -149,7 +153,7 @@ export async function getEntryDates(): Promise<string[]> {
 export async function getMostRecentEntry(): Promise<JournalEntryWithAttachments | null> {
   const database = await getDatabase();
   const row = await database.getFirstAsync<JournalEntryRow>(
-    `SELECT id, title, content, entry_date, category, prompt_id, created_at, updated_at
+    `SELECT id, title, content, entry_date, category, mood, prompt_id, created_at, updated_at
      FROM journal_entries
      ORDER BY entry_date DESC, created_at DESC
      LIMIT 1`,
@@ -174,6 +178,7 @@ export async function createEntry(
   const category: CategoryId = isCategoryId(input.category)
     ? input.category
     : "other";
+  const mood: MoodId | null = isMoodId(input.mood) ? input.mood : null;
 
   const entry: JournalEntry = {
     id: createId(),
@@ -181,6 +186,7 @@ export async function createEntry(
     content: input.content.trim(),
     entryDate,
     category,
+    mood,
     promptId: input.promptId ?? null,
     createdAt: now,
     updatedAt: now,
@@ -188,13 +194,14 @@ export async function createEntry(
 
   await database.runAsync(
     `INSERT INTO journal_entries
-       (id, title, content, entry_date, category, prompt_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, title, content, entry_date, category, mood, prompt_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     entry.id,
     entry.title,
     entry.content,
     entry.entryDate,
     entry.category,
+    entry.mood,
     entry.promptId,
     entry.createdAt,
     entry.updatedAt,
@@ -211,14 +218,16 @@ export async function updateEntry(
   const category: CategoryId = isCategoryId(input.category)
     ? input.category
     : "other";
+  const mood: MoodId | null = isMoodId(input.mood) ? input.mood : null;
 
   const result = await database.runAsync(
     `UPDATE journal_entries
-     SET title = ?, content = ?, category = ?, updated_at = ?
+     SET title = ?, content = ?, category = ?, mood = ?, updated_at = ?
      WHERE id = ?`,
     input.title.trim(),
     input.content.trim(),
     category,
+    mood,
     new Date().toISOString(),
     id,
   );

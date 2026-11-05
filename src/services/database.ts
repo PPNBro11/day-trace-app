@@ -54,6 +54,16 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    up: async (database) => {
+      // Nullable on purpose: entries created before moods existed keep NULL
+      // until the user picks a mood, so we never invent a mood for old data.
+      await database.execAsync(`
+        ALTER TABLE journal_entries ADD COLUMN mood TEXT;
+      `);
+    },
+  },
 ];
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;

@@ -3,7 +3,9 @@ import { Image } from "expo-image";
 import { Pressable, Text, View } from "react-native";
 
 import { CategoryChip } from "@/components/journal/CategoryChip";
+import { MoodChip } from "@/components/journal/MoodChip";
 import { getCategory } from "@/constants/categories";
+import { getMood } from "@/constants/moods";
 import { colors, radius, shadows } from "@/theme/tokens";
 import type { JournalEntryWithAttachments } from "@/types/journal";
 import { formatEntryTime } from "@/utils/date";
@@ -26,6 +28,7 @@ export function EntryCard({
   const time = formatEntryTime(entry.createdAt);
   const thumbnail = entry.attachments[0];
   const categoryLabel = getCategory(entry.category).label;
+  const moodLabel = getMood(entry.mood).label;
   const longPressed = useRef(false);
 
   return (
@@ -65,7 +68,7 @@ export function EntryCard({
         }}
         delayLongPress={400}
         accessibilityRole="button"
-        accessibilityLabel={`${time}, ${displayTitle}, ${categoryLabel}${
+        accessibilityLabel={`${time}, ${displayTitle}, ${categoryLabel}, feeling ${moodLabel}${
           preview ? `, ${preview}` : ""
         }`}
         accessibilityHint="Opens this moment. Long press to delete it."
@@ -88,8 +91,12 @@ export function EntryCard({
                 {preview}
               </Text>
             ) : null}
-            <View className="mt-md">
+            <View
+              className="mt-md flex-row flex-wrap items-center"
+              style={{ columnGap: 8, rowGap: 8 }}
+            >
               <CategoryChip category={entry.category} />
+              <MoodChip mood={entry.mood} />
             </View>
           </View>
 

@@ -85,6 +85,7 @@ export default function EditEntryScreen() {
       initialTitle={entry.title}
       initialContent={entry.content}
       initialCategory={entry.category}
+      initialMood={entry.mood}
       promptText={prompt?.text ?? null}
       onSubmit={async (values) => {
         await updateEntry(entry.id, values);

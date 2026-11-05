@@ -50,6 +50,11 @@ export interface AppColors {
   quotePanel: {
     authorText: string;
   };
+  mood: {
+    selectedBackground: string;
+    selectedBorder: string;
+    selectedLabel: string;
+  };
   success: string;
   error: string;
 }
@@ -113,6 +118,11 @@ const lightColors: AppColors = {
     // Darker than content.secondary so the author line keeps 4.5:1 on the frosted panel.
     authorText: "#5A544D",
   },
+  mood: {
+    selectedBackground: "#FAE9DE",
+    selectedBorder: "#C8754D",
+    selectedLabel: "#9A4E31",
+  },
   success: "#64866A",
   error: "#C75B52",
 };
@@ -165,6 +175,11 @@ const darkColors: AppColors = {
   },
   quotePanel: {
     authorText: "#B5AEA3",
+  },
+  mood: {
+    selectedBackground: "#4C3326",
+    selectedBorder: "#C8754D",
+    selectedLabel: "#F2D5C5",
   },
   success: "#A9C4A9",
   error: "#E8A19A",

@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { EntryEditor } from "@/components/journal/EntryEditor";
+import { DEFAULT_NEW_ENTRY_MOOD } from "@/constants/moods";
 import { createEntry } from "@/services/journalService";
 import { getPromptById } from "@/services/promptService";
 import { todayKey } from "@/utils/date";
@@ -18,6 +19,7 @@ export default function NewEntryScreen() {
       heading="New moment"
       entryDate={entryDate}
       initialCategory="other"
+      initialMood={DEFAULT_NEW_ENTRY_MOOD}
       promptText={prompt?.text ?? null}
       onSubmit={async (values) => {
         await createEntry(

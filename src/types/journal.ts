@@ -14,12 +14,30 @@ export interface JournalCategory {
   label: string;
 }
 
+export const MOOD_IDS = [
+  "amazing",
+  "happy",
+  "neutral",
+  "sad",
+  "angry",
+] as const;
+
+export type MoodId = (typeof MOOD_IDS)[number];
+
+export interface JournalMood {
+  id: MoodId;
+  label: string;
+  emoji: string;
+}
+
 export interface JournalEntry {
   id: string;
   title: string;
   content: string;
   entryDate: string;
   category: CategoryId;
+  /** Local-only. Never include this field in a remote sync payload. */
+  mood: MoodId | null;
   promptId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -40,6 +58,7 @@ export interface JournalEntryInput {
   title: string;
   content: string;
   category: CategoryId;
+  mood: MoodId | null;
   promptId?: string | null;
 }
 
@@ -47,6 +66,7 @@ export interface JournalEntryUpdate {
   title: string;
   content: string;
   category: CategoryId;
+  mood: MoodId | null;
 }
 
 export interface DailyPrompt {
