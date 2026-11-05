@@ -1,56 +1,137 @@
-# Welcome to your Expo app 👋
+# DayTrace
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Your days, documented.**
 
-## Get started
+DayTrace is a personal journaling and self-reflection app designed to help you document daily experiences, track your moods, and look back on your personal journey.
 
-1. Install dependencies
+## ✨ Features
 
-   ```bash
-   npm install
-   ```
+- **Daily Journaling** – Create, edit, and manage journal entries.
+- **Mood Tracking** – Record your emotions using a 5-level mood selector.
+- **Calendar** – Browse entries by date.
+- **Search** – Find journal entries using keywords.
+- **Photo Attachments** – Add photos to journal entries.
+- **Offline-First** – Access and manage your journal entirely offline.
+- **Local Storage** – Keep journal data stored locally on your device.
+- **Customizable Settings** – Personalize your experience.
 
-2. Start the app
+## 🛠️ Tech Stack
 
-   ```bash
-   npx expo start
-   ```
+| Technology        | Purpose                       |
+| ----------------- | ----------------------------- |
+| React Native      | Cross-platform development    |
+| Expo              | Development and build tooling |
+| TypeScript        | Type safety                   |
+| NativeWind        | Styling                       |
+| Expo SQLite       | Local database                |
+| Expo Image Picker | Photo selection               |
 
-In the output, you'll find options to open the app in a
+## 📱 Supported Platforms
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- iOS
+- Android
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## 🏗️ Architecture
 
-## Get a fresh project
+DayTrace uses a fully local, offline-first architecture.
 
-When you're ready, run:
+- **Database:** Expo SQLite stores journal entries and related data locally.
+- **Photo Storage:** Photos are managed through local device storage.
+- **Data Access:** Journal entries can be created, edited, searched, and viewed without an internet connection.
+- **Privacy:** No cloud backend or remote database is required.
+
+Your journal stays on your device.
+
+## 🎨 Design Philosophy
+
+DayTrace follows a clean, minimal, Apple-inspired design language.
+
+**Design principles:**
+
+- Minimal and distraction-free interfaces.
+- Smooth transitions and subtle animations.
+- Soft translucent UI elements.
+- Consistent spacing and typography.
+- Comfortable light and dark themes.
+
+**Color Palette:**
+
+| Color        | Hex       |
+| ------------ | --------- |
+| Burnt Orange | `#C96F43` |
+| Warm Cream   | `#FAF6F0` |
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- Node.js
+- npm
+- Expo
+
+### Installation
+
+1. Clone the repository:
 
 ```bash
-npm run reset-project
+git clone <your-repository-url>
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+2. Navigate into the project:
 
-### Other setup steps
+```bash
+cd DayTrace
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+3. Install dependencies:
 
-## Learn more
+```bash
+npm install
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+4. Start the development server:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npx expo start
+```
 
-## Join the community
+## 📂 Main App Sections
 
-Join our community of developers creating universal apps.
+| Section  | Description                            |
+| -------- | -------------------------------------- |
+| Journal  | Create, edit, and view journal entries |
+| Calendar | Browse entries by date                 |
+| Search   | Find previous journal entries          |
+| Settings | Manage app preferences                 |
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## 🗺️ Development Roadmap
+
+- [x] Initial app setup
+- [x] Onboarding screen
+- [x] Journal section foundation
+- [x] Settings screen foundation
+- [x] Journal entry creation and editing
+- [ ] Mood tracking
+- [ ] Calendar integration
+- [ ] Search and filtering
+- [ ] Photo attachments
+- [ ] Data export and backup
+- [ ] Dark mode
+- [ ] Push notifications
+
+## 🔒 Privacy
+
+DayTrace is designed with a local-first privacy approach.
+
+- No Supabase or cloud backend.
+- Journal data is stored locally using Expo SQLite.
+- No account registration required.
+- Journal data remains on the user's device.
+
+## 📄 License
+
+All rights reserved unless otherwise specified.
+
+---
+
+**DayTrace — Make every day worth remembering.**
