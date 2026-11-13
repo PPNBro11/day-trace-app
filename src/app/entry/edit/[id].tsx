@@ -80,15 +80,17 @@ export default function EditEntryScreen() {
 
   return (
     <EntryEditor
-      heading="Edit moment"
+      heading="Edit entry"
       entryDate={entry.entryDate}
+      entryTimestamp={entry.createdAt}
       initialTitle={entry.title}
       initialContent={entry.content}
       initialCategory={entry.category}
       initialMood={entry.mood}
+      initialPhotos={entry.attachments}
       promptText={prompt?.text ?? null}
-      onSubmit={async (values) => {
-        await updateEntry(entry.id, values);
+      onSubmit={async (values, photoChanges) => {
+        await updateEntry(entry.id, values, photoChanges);
         router.back();
       }}
     />

@@ -156,6 +156,28 @@ export function formatEntryTime(isoTimestamp: string): string {
   });
 }
 
+export function formatShortDate(date: Date, includeYear = false): string {
+  return date.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(includeYear ? { year: "numeric" } : {}),
+  });
+}
+
+/** Header stamp for the editor, e.g. "Sat, 31 Oct · 7:42 PM". */
+export function formatEntryStamp(
+  entryDate: string,
+  isoTimestamp: string,
+): string {
+  const date = fromDateKey(entryDate);
+  const includeYear = date.getFullYear() !== new Date().getFullYear();
+  const dateLabel = formatShortDate(date, includeYear);
+  const time = formatEntryTime(isoTimestamp);
+
+  return time ? `${dateLabel} · ${time}` : dateLabel;
+}
+
 export function isSameDayKey(dateKey: string, comparisonKey: string): boolean {
   return dateKey === comparisonKey;
 }

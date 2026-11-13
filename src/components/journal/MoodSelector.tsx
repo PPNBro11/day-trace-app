@@ -1,29 +1,16 @@
-import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-} from "react-native-reanimated";
 
 import { MOODS } from "@/constants/moods";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, spacing, typography } from "@/theme/tokens";
 import type { JournalMood, MoodId } from "@/types/journal";
 
-const EMOJI_SIZE = 28;
-const EMOJI_LINE_HEIGHT = 36;
-const LABEL_SIZE = 11;
-const SELECTED_SCALE = 1.07;
+const EMOJI_SIZE = 34;
+const EMOJI_LINE_HEIGHT = 42;
+const LABEL_SIZE = 12;
 const TILE_GAP = spacing.sm;
 const ROW_VERTICAL_PADDING = spacing.sm;
-const TILE_SPRING = {
-  damping: 16,
-  stiffness: 260,
-  mass: 0.7,
-};
 
 type MoodSelectorProps = {
   value: MoodId | null;
@@ -37,34 +24,18 @@ type MoodTileProps = {
 };
 
 function MoodTile({ mood, selected, onSelect }: MoodTileProps) {
-  const { colors } = useTheme();
-  const reduceMotion = useReducedMotion();
-  const scale = useSharedValue(selected ? SELECTED_SCALE : 1);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      scale.value = selected ? SELECTED_SCALE : 1;
-      return;
-    }
-
-    scale.value = withSpring(selected ? SELECTED_SCALE : 1, TILE_SPRING);
-  }, [reduceMotion, scale, selected]);
-
-  const scaleStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+  const { colors, scheme } = useTheme();
 
   return (
-    <Animated.View style={[styles.tileWrapper, scaleStyle]}>
-      <Pressable
-        onPress={() => onSelect(mood.id)}
-        accessibilityRole="radio"
-        accessibilityState={{ selected }}
-        accessibilityLabel={mood.label}
-        className="min-h-[44px] items-center justify-center"
-        style={{
-          flexGrow: 1,
-          borderRadius: radius.lg,
+    <Pressable
+      onPress={() => onSelect(mood.id)}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      accessibilityLabel={mood.label}
+      className="flex-1 items-center justify-center active:opacity-80"
+      style={[
+        styles.tile,
+        {
           borderWidth: selected ? 2 : 1,
           borderColor: selected
             ? colors.mood.selectedBorder
@@ -72,32 +43,39 @@ function MoodTile({ mood, selected, onSelect }: MoodTileProps) {
           backgroundColor: selected
             ? colors.mood.selectedBackground
             : colors.surface.DEFAULT,
-          paddingHorizontal: spacing.xs,
-          paddingVertical: spacing.sm + 2,
-        }}
+        },
+        selected
+          ? {
+              shadowColor: colors.mood.selectedBorder,
+              shadowOpacity: scheme === "dark" ? 0.32 : 0.18,
+              shadowRadius: 10,
+              shadowOffset: { width: 0, height: 4 },
+              elevation: 3,
+            }
+          : null,
+      ]}
+    >
+      <Text
+        accessible={false}
+        importantForAccessibility="no"
+        allowFontScaling={false}
+        style={styles.emoji}
       >
-        <Text
-          accessible={false}
-          importantForAccessibility="no"
-          allowFontScaling={false}
-          style={styles.emoji}
-        >
-          {mood.emoji}
-        </Text>
-        <Text
-          style={[
-            styles.label,
-            {
-              color: selected
-                ? colors.mood.selectedLabel
-                : colors.content.secondary,
-            },
-          ]}
-        >
-          {mood.label}
-        </Text>
-      </Pressable>
-    </Animated.View>
+        {mood.emoji}
+      </Text>
+      <Text
+        style={[
+          styles.label,
+          {
+            color: selected
+              ? colors.mood.selectedLabel
+              : colors.content.secondary,
+          },
+        ]}
+      >
+        {mood.label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -135,8 +113,11 @@ const styles = StyleSheet.create({
     columnGap: TILE_GAP,
     paddingVertical: ROW_VERTICAL_PADDING,
   },
-  tileWrapper: {
-    flex: 1,
+  tile: {
+    minHeight: 76,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.sm + 2,
   },
   emoji: {
     fontSize: EMOJI_SIZE,

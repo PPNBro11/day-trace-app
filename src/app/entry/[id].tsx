@@ -13,13 +13,13 @@ import {
   useRouter,
   type Href,
 } from "expo-router";
-import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import CircleAlert from "lucide-react-native/icons/circle-alert";
 
 import { CategoryChip } from "@/components/journal/CategoryChip";
 import { EmptyState } from "@/components/journal/EmptyState";
+import { JournalPhoto } from "@/components/journal/JournalPhoto";
 import {
   deleteEntry,
   getEntryById,
@@ -212,17 +212,14 @@ export default function EntryDetailScreen() {
         {entry.attachments.length > 0 ? (
           <View className="mt-xl" style={{ rowGap: 12 }}>
             {entry.attachments.map((attachment) => (
-              <Image
+              <JournalPhoto
                 key={attachment.id}
-                source={{ uri: attachment.localUri }}
+                uri={attachment.localUri}
                 style={{
                   width: "100%",
                   height: 240,
                   borderRadius: radius.lg,
-                  backgroundColor: colors.surface.secondary,
                 }}
-                contentFit="cover"
-                transition={150}
                 accessibilityLabel="Attached photograph"
               />
             ))}

@@ -14,6 +14,7 @@ import {
   Poppins_800ExtraBold,
 } from "@expo-google-fonts/poppins";
 
+import { performPhotoCleanup } from "@/services/journalService";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -33,6 +34,16 @@ function AppNavigator() {
     if (appReady) {
       SplashScreen.hideAsync().catch(() => {});
     }
+  }, [appReady]);
+
+  useEffect(() => {
+    if (!appReady) {
+      return;
+    }
+
+    performPhotoCleanup().catch((error: unknown) => {
+      console.warn("Could not clean up photo storage", error);
+    });
   }, [appReady]);
 
   if (!appReady) {

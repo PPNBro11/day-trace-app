@@ -46,9 +46,32 @@ export interface JournalEntry {
 export interface PhotoAttachment {
   id: string;
   entryId: string;
+  /** Absolute `file://` URI resolved at read time. */
   localUri: string;
   createdAt: string;
 }
+
+/**
+ * A photo copied into the app's drafts folder but not yet attached to a saved
+ * entry. The relative path survives app-container changes; the local URI is
+ * only used while the editor is open.
+ */
+export interface DraftPhoto {
+  id: string;
+  draftSessionId: string;
+  relativePath: string;
+  localUri: string;
+}
+
+export interface PhotoChanges {
+  draftSessionId: string | null;
+  added: DraftPhoto[];
+  removedIds: string[];
+}
+
+export type EditorPhoto =
+  | { kind: "saved"; attachment: PhotoAttachment }
+  | { kind: "draft"; photo: DraftPhoto };
 
 export interface JournalEntryWithAttachments extends JournalEntry {
   attachments: PhotoAttachment[];

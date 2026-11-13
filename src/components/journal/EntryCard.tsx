@@ -1,12 +1,12 @@
 import { useRef } from "react";
-import { Image } from "expo-image";
 import { Pressable, Text, View } from "react-native";
 
 import { CategoryChip } from "@/components/journal/CategoryChip";
+import { JournalPhoto } from "@/components/journal/JournalPhoto";
 import { MoodChip } from "@/components/journal/MoodChip";
 import { getCategory } from "@/constants/categories";
 import { getMood } from "@/constants/moods";
-import { colors, radius, shadows } from "@/theme/tokens";
+import { radius, shadows } from "@/theme/tokens";
 import type { JournalEntryWithAttachments } from "@/types/journal";
 import { formatEntryTime } from "@/utils/date";
 
@@ -101,17 +101,14 @@ export function EntryCard({
           </View>
 
           {thumbnail ? (
-            <Image
-              source={{ uri: thumbnail.localUri }}
+            <JournalPhoto
+              uri={thumbnail.localUri}
               style={{
                 width: 80,
                 height: 80,
                 borderRadius: radius.lg,
-                backgroundColor: colors.surface.secondary,
                 marginLeft: 12,
               }}
-              contentFit="cover"
-              transition={150}
               accessibilityLabel="Attached photograph"
             />
           ) : null}
