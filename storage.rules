@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// DayTrace — Firebase Storage security rules
+//
+// Layout
+//   users/{userId}/journal/{entryId}/{photoId}.jpg
+//
+// Only the owning user may read, upload or delete their own photos. Uploads are
+// restricted to compressed image types under 5 MB. Everything else is denied.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidImage() {
+      return request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp|heic|heif)');
+    }
+
+    match /users/{userId}/journal/{entryId}/{fileName} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) && isValidImage();
+      allow update: if isOwner(userId) && isValidImage();
+
+      allow delete: if isOwner(userId);
+    }
+
+    // No other path in the bucket is readable or writable from the client.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

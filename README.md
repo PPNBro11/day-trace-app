@@ -6,41 +6,54 @@ DayTrace is a personal journaling and self-reflection app designed to help you d
 
 ## ✨ Features
 
+- **Accounts** – Sign up or sign in with your email and password.
 - **Daily Journaling** – Create, edit, and manage journal entries.
 - **Mood Tracking** – Record your emotions using a 5-level mood selector.
 - **Calendar** – Browse entries by date.
 - **Search** – Find journal entries using keywords.
 - **Photo Attachments** – Add photos to journal entries.
-- **Offline-First** – Access and manage your journal entirely offline.
-- **Local Storage** – Keep journal data stored locally on your device.
-- **Customizable Settings** – Personalize your experience.
+- **Password Reset** – Recover access with an emailed reset link.
+- **Persistent Sessions** – Stay signed in across app restarts.
+- **Customizable Settings** – Light, dark, or system theme.
 
 ## 🛠️ Tech Stack
 
-| Technology        | Purpose                       |
-| ----------------- | ----------------------------- |
-| React Native      | Cross-platform development    |
-| Expo              | Development and build tooling |
-| TypeScript        | Type safety                   |
-| NativeWind        | Styling                       |
-| Expo SQLite       | Local database                |
-| Expo Image Picker | Photo selection               |
+| Technology        | Purpose                          |
+| ----------------- | -------------------------------- |
+| React Native      | Cross-platform development       |
+| Expo              | Development and build tooling    |
+| TypeScript        | Type safety                      |
+| NativeWind        | Styling                          |
+| Firebase Auth     | Accounts and sessions            |
+| Cloud Firestore   | User profiles (entries pending)  |
+| Firebase Storage  | Journal photos (pending)         |
+| Expo SQLite       | Local journal database (legacy)  |
+| Expo Image Picker | Photo selection                  |
 
 ## 📱 Supported Platforms
 
 - iOS
 - Android
+- Web (authentication screens; native-only touches such as glass effects and
+  symbol icons require a mobile build)
 
 ## 🏗️ Architecture
 
-DayTrace uses a fully local, offline-first architecture.
+DayTrace requires an account. Firebase Authentication is mandatory, there is no
+guest mode, and unauthenticated users can only reach the sign-in and sign-up
+screens.
 
-- **Database:** Expo SQLite stores journal entries and related data locally.
-- **Photo Storage:** Photos are managed through local device storage.
-- **Data Access:** Journal entries can be created, edited, searched, and viewed without an internet connection.
-- **Privacy:** No cloud backend or remote database is required.
-
-Your journal stays on your device.
+- **Authentication:** Firebase Authentication with email/password, persisted
+  sessions and route gating. Email verification is not required.
+- **Profiles:** A `users/{uid}` document in Cloud Firestore keeps display name,
+  email and photo URL in sync. The write is best-effort and never blocks sign-in.
+- **Journal:** Entries are still stored on the device with Expo SQLite, and
+  photos live in the app's local storage. Security rules for a per-user
+  Firestore/Storage journal are already in the repository, but the data
+  migration has not happened yet — **journal content is currently per-device,
+  not per-account.**
+- **Privacy:** Each user's Firestore documents and Storage objects are readable
+  only by that user. See `firestore.rules` and `storage.rules`.
 
 ## 🎨 Design Philosophy
 
@@ -68,6 +81,7 @@ DayTrace follows a clean, minimal, Apple-inspired design language.
 - Node.js
 - npm
 - Expo
+- A Firebase project ([setup guide](docs/FIREBASE_SETUP.md))
 
 ### Installation
 
@@ -89,20 +103,32 @@ cd DayTrace
 npm install
 ```
 
-4. Start the development server:
+4. Create your environment file and add your Firebase values:
+
+```bash
+cp .env.example .env
+```
+
+Follow [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md) for the Firebase
+Console steps and the security rules.
+
+5. Start the development server:
 
 ```bash
 npx expo start
 ```
 
+Scan the QR code with Expo Go (or press `w` for the web build). Email/password
+sign-in works there without any native build.
+
 ## 📂 Main App Sections
 
 | Section  | Description                            |
 | -------- | -------------------------------------- |
+| Home     | Daily overview, quote, prompt, streak   |
 | Journal  | Create, edit, and view journal entries |
-| Calendar | Browse entries by date                 |
 | Search   | Find previous journal entries          |
-| Settings | Manage app preferences                 |
+| Settings | Account details, sign out, appearance  |
 
 ## 🗺️ Development Roadmap
 
@@ -111,22 +137,25 @@ npx expo start
 - [x] Journal section foundation
 - [x] Settings screen foundation
 - [x] Journal entry creation and editing
-- [ ] Mood tracking
-- [ ] Calendar integration
-- [ ] Search and filtering
-- [ ] Photo attachments
+- [x] Mood tracking
+- [x] Calendar integration
+- [x] Search and filtering
+- [x] Photo attachments
+- [x] Dark mode
+- [x] Firebase Authentication (email/password)
+- [ ] Migrate journal entries and photos to Firestore and Firebase Storage
+- [ ] In-app account deletion
 - [ ] Data export and backup
-- [ ] Dark mode
 - [ ] Push notifications
 
 ## 🔒 Privacy
 
-DayTrace is designed with a local-first privacy approach.
-
-- No Supabase or cloud backend.
-- Journal data is stored locally using Expo SQLite.
-- No account registration required.
-- Journal data remains on the user's device.
+- Accounts are required; there is no guest mode and no anonymous usage.
+- Firestore and Storage rules restrict every document and object to its owner.
+- Signing out clears the in-memory session and cached user state.
+- Journal entries and photos are still device-local until the Firestore/Storage
+  migration lands; the rules for that migration are already deployed with the
+  project.
 
 ## 📄 License
 

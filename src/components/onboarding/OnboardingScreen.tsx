@@ -15,8 +15,8 @@ import {
   SlideOneIllustration,
   SlideTwoIllustration,
   SlideThreeIllustration,
-} from "../components/onboarding/Slides";
-import { colors, typography } from "../theme/tokens";
+} from "./Slides";
+import { colors, typography } from "../../theme/tokens";
 
 const ILLUSTRATION_ASPECT_RATIO = 800 / 684;
 const HORIZONTAL_PADDING = 24;
@@ -30,8 +30,7 @@ const slides = [
     title: "Your life, in moments.",
     subtitle:
       "Capture the small things as they happen, and let DayTrace keep them for you.",
-  },
-  {
+  },  {
     illustration: SlideTwoIllustration,
     title: "Little things matter.",
     subtitle:

@@ -1,6 +1,7 @@
 import "../global.css";
 
 import { useEffect } from "react";
+import { Platform } from "react-native";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -14,6 +15,7 @@ import {
   Poppins_800ExtraBold,
 } from "@expo-google-fonts/poppins";
 
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { performPhotoCleanup } from "@/services/journalService";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
@@ -28,7 +30,9 @@ function AppNavigator() {
     Poppins_800ExtraBold,
   });
   const { ready, statusBarStyle } = useTheme();
-  const appReady = fontsLoaded && ready;
+  const { user, initializing } = useAuth();
+  const appReady = fontsLoaded && ready && !initializing;
+  const isSignedIn = user !== null;
 
   useEffect(() => {
     if (appReady) {
@@ -37,7 +41,7 @@ function AppNavigator() {
   }, [appReady]);
 
   useEffect(() => {
-    if (!appReady) {
+    if (!appReady || Platform.OS === "web") {
       return;
     }
 
@@ -54,8 +58,18 @@ function AppNavigator() {
     <SafeAreaProvider>
       <StatusBar style={statusBarStyle} />
       <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={isSignedIn}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="entry/new" />
+          <Stack.Screen name="entry/[id]" />
+          <Stack.Screen name="entry/edit/[id]" />
+        </Stack.Protected>
+
+        <Stack.Protected guard={!isSignedIn}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+
         <Stack.Screen name="index" />
-        <Stack.Screen name="(tabs)" />
       </Stack>
     </SafeAreaProvider>
   );
@@ -64,7 +78,9 @@ function AppNavigator() {
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <AppNavigator />
+      <AuthProvider>
+        <AppNavigator />
+      </AuthProvider>
     </ThemeProvider>
   );
 }

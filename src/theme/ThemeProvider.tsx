@@ -6,15 +6,16 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
   AccessibilityInfo,
   Animated,
   Appearance,
+  Platform,
   StyleSheet,
   View,
-  useAnimatedValue,
   useColorScheme,
 } from "react-native";
 import * as SystemUI from "expo-system-ui";
@@ -50,23 +51,50 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const CROSS_FADE_DURATION = 180;
 
+/** A store that never changes: only the client/server snapshot differs. */
+const subscribeToNothing = () => () => {};
+
+/**
+ * `Appearance.setColorScheme` exists on iOS and Android but not in
+ * react-native-web, where the browser owns the colour scheme.
+ */
+function applyColorScheme(preference: ThemePreference): void {
+  if (typeof Appearance.setColorScheme !== "function") {
+    return;
+  }
+
+  Appearance.setColorScheme(preference === "system" ? "auto" : preference);
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemScheme = useColorScheme();
   const [preference, setPreferenceState] =
     useState<ThemePreference>("system");
   const [ready, setReady] = useState(false);
+  // The web build is server-rendered in the light theme, so the first client
+  // render has to match it before we can trust `useColorScheme`. Without this
+  // React reports a hydration mismatch on every page load. `useSyncExternalStore`
+  // gives us the "client only" signal without an extra state update.
+  const hasMounted = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
   const [overlayColor, setOverlayColor] = useState<string | null>(null);
-  const overlayOpacity = useAnimatedValue(0);
+  // A state initialiser keeps the Animated.Value stable without reading a ref
+  // during render (and unlike `useAnimatedValue`, it also works on web).
+  const [overlayOpacity] = useState(() => new Animated.Value(0));
   const previousScheme = useRef<ThemeScheme>(
     systemScheme === "dark" ? "dark" : "light",
   );
 
-  const scheme: ThemeScheme =
-    preference === "system"
+  const scheme: ThemeScheme = hasMounted
+    ? preference === "system"
       ? systemScheme === "dark"
         ? "dark"
         : "light"
-      : preference;
+      : preference
+    : "light";
 
   useEffect(() => {
     let mounted = true;
@@ -77,9 +105,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        Appearance.setColorScheme(
-          storedPreference === "system" ? "auto" : storedPreference,
-        );
+        applyColorScheme(storedPreference);
         setPreferenceState(storedPreference);
       })
       .catch((error: unknown) => {
@@ -97,9 +123,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setPreference = useCallback((nextPreference: ThemePreference) => {
-    Appearance.setColorScheme(
-      nextPreference === "system" ? "auto" : nextPreference,
-    );
+    applyColorScheme(nextPreference);
     setPreferenceState(nextPreference);
 
     void saveThemePreference(nextPreference).catch((error: unknown) => {
@@ -140,7 +164,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         Animated.timing(overlayOpacity, {
           toValue: 0,
           duration: CROSS_FADE_DURATION,
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== "web",
         }).start(({ finished }) => {
           if (active && finished) {
             setOverlayColor(null);

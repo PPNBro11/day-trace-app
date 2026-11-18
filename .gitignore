@@ -31,7 +31,18 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+
+# Firebase tooling cache
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Google service files (contain project identifiers; keep them out of git)
+google-services.json
+GoogleService-Info.plist
 
 # typescript
 *.tsbuildinfo
@@ -41,3 +52,6 @@ example
 # generated native folders
 /ios
 /android
+
+# scratch export output
+.expo-export-test/
