@@ -2,13 +2,13 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { Platform } from "react-native";
 
+import { MAX_PHOTOS_PER_ENTRY } from "../constants/photos";
 import type { DraftPhoto } from "../types/journal";
 import { createId } from "../utils/id";
+import { PHOTO_ROOT } from "./storage/photoPaths";
 
-/** The most photos a single entry can hold. */
-export const MAX_PHOTOS_PER_ENTRY = 10;
+export { MAX_PHOTOS_PER_ENTRY };
 
-const PHOTO_ROOT = "journal-photos";
 const DRAFT_FOLDER = "drafts";
 const PICK_QUALITY = 0.9;
 
@@ -28,7 +28,8 @@ export type PhotoAttachmentErrorCode =
   | "permission"
   | "picker"
   | "copy"
-  | "storage";
+  | "storage"
+  | "unsupported";
 
 export class PhotoAttachmentError extends Error {
   readonly code: PhotoAttachmentErrorCode;
@@ -46,16 +47,12 @@ export class PhotoAttachmentError extends Error {
   }
 }
 
-function photoRoot(): Directory {
-  return new Directory(Paths.document, PHOTO_ROOT);
+function draftDirectory(): Directory {
+  return new Directory(Paths.document, PHOTO_ROOT, DRAFT_FOLDER);
 }
 
-function draftDirectory(draftSessionId: string): Directory {
+function draftSessionDirectory(draftSessionId: string): Directory {
   return new Directory(Paths.document, PHOTO_ROOT, DRAFT_FOLDER, draftSessionId);
-}
-
-function entryDirectory(entryId: string): Directory {
-  return new Directory(Paths.document, PHOTO_ROOT, entryId);
 }
 
 function safeIndividualExtension(asset: ImagePicker.ImagePickerAsset): string {
@@ -104,9 +101,10 @@ async function ensureMediaLibraryAccess(): Promise<void> {
 }
 
 /**
- * Opens the system photo picker, copies the chosen photos into the app's
- * permanent drafts folder and returns them. The caller owns the returned
- * draft session and must either save it or discard it.
+ * Opens the system photo picker and copies the chosen photos into the app's
+ * temporary drafts folder. Nothing is written to the entry's permanent folder
+ * until the entry is saved, so an abandoned editor leaves no stored photos
+ * behind.
  */
 export async function pickPhotosFromLibrary(
   remainingSlots: number,
@@ -114,6 +112,14 @@ export async function pickPhotosFromLibrary(
 ): Promise<{ draftSessionId: string | null; photos: DraftPhoto[] }> {
   if (remainingSlots <= 0) {
     return { draftSessionId: null, photos: [] };
+  }
+
+  if (Platform.OS === "web") {
+    throw new PhotoAttachmentError(
+      "unsupported",
+      "Photos can only be attached in the mobile app.",
+      false,
+    );
   }
 
   let result: ImagePicker.ImagePickerResult;
@@ -145,7 +151,7 @@ export async function pickPhotosFromLibrary(
   }
 
   const draftSessionId = existingDraftSessionId ?? createId();
-  const drafts = draftDirectory(draftSessionId);
+  const drafts = draftSessionDirectory(draftSessionId);
   const photos: DraftPhoto[] = [];
   const copiedFiles: File[] = [];
 
@@ -180,15 +186,9 @@ export async function pickPhotosFromLibrary(
       }
     }
 
-    if (existingDraftSessionId) {
-      throw new PhotoAttachmentError(
-        "copy",
-        "That photo could not be saved to this device.",
-        false,
-      );
+    if (!existingDraftSessionId) {
+      discardDraftSession(draftSessionId);
     }
-
-    discardDraftSession(draftSessionId);
 
     throw new PhotoAttachmentError(
       "copy",
@@ -203,7 +203,7 @@ export async function pickPhotosFromLibrary(
 /** Best-effort removal of a draft session and every photo inside it. */
 export function discardDraftSession(draftSessionId: string): void {
   try {
-    const drafts = draftDirectory(draftSessionId);
+    const drafts = draftSessionDirectory(draftSessionId);
 
     if (drafts.exists) {
       drafts.delete();
@@ -226,190 +226,19 @@ export function deleteDraftPhoto(photo: DraftPhoto): void {
   }
 }
 
-export interface StoredAttachmentInput {
-  id: string;
-  relativePath: string;
-  createdAt: string;
-}
-
 /**
- * Copies draft photos into `journal-photos/{entryId}`. Returns the metadata
- * rows to insert. If any copy fails the copies already made are removed so the
- * draft session is still intact for a retry.
+ * Clears leftover drafts from an editor interrupted by a crash or force quit.
+ * Runs at startup before any editor can hold unsaved photos. Stored journal
+ * photos from older app versions are intentionally left on the device.
  */
-export async function copyDraftsToEntry(
-  draftSessionId: string,
-  entryId: string,
-  photos: DraftPhoto[],
-): Promise<StoredAttachmentInput[]> {
-  const destinationDirectory = entryDirectory(entryId);
-  const stored: StoredAttachmentInput[] = [];
-
+export function discardAllDraftSessions(): void {
   try {
-    destinationDirectory.create({ intermediates: true, idempotent: true });
-
-    for (const photo of photos) {
-      if (photo.draftSessionId !== draftSessionId) {
-        throw new PhotoAttachmentError(
-          "copy",
-          "A photo draft belongs to another session.",
-        );
-      }
-
-      const source = new File(photo.localUri);
-
-      if (!source.exists) {
-        throw new PhotoAttachmentError(
-          "copy",
-          "A selected photo is no longer available.",
-        );
-      }
-
-      const destination = new File(destinationDirectory, source.name);
-      await source.copy(destination);
-
-      stored.push({
-        id: photo.id,
-        relativePath: `${PHOTO_ROOT}/${entryId}/${source.name}`,
-        createdAt: new Date().toISOString(),
-      });
-    }
-  } catch (error) {
-    for (const photo of stored) {
-      deletePhotoFile(photo.relativePath);
-    }
-
-    if (error instanceof PhotoAttachmentError) {
-      throw error;
-    }
-
-    throw new PhotoAttachmentError(
-      "copy",
-      "That photo could not be saved to this device.",
-    );
-  }
-
-  return stored;
-}
-
-/** Resolves a stored relative path into an absolute URI for the UI. */
-export function resolvePhotoUri(storedPath: string): string {
-  if (
-    storedPath.startsWith("file://") ||
-    storedPath.startsWith("content://") ||
-    storedPath.startsWith("/")
-  ) {
-    return storedPath;
-  }
-
-  const parts = storedPath.split("/").filter(Boolean);
-
-  return new File(Paths.document, ...parts).uri;
-}
-
-/** Best-effort removal of a saved photo. Safe to call after the row is gone. */
-export function deletePhotoFile(relativePath: string): void {
-  try {
-    const file = new File(resolvePhotoUri(relativePath));
-
-    if (file.exists) {
-      file.delete();
-    }
-  } catch (error) {
-    console.warn("Could not delete a photo file", error);
-  }
-}
-
-/** Best-effort removal of every photo belonging to an entry. */
-export function deleteEntryPhotoFolder(entryId: string): void {
-  try {
-    const directory = entryDirectory(entryId);
-
-    if (directory.exists) {
-      directory.delete();
-    }
-  } catch (error) {
-    console.warn("Could not delete an entry's photo folder", error);
-  }
-}
-
-/**
- * Removes draft leftovers from interrupted editors and photo files that no
- * longer have a database reference. Runs once at startup, before any editor
- * can hold unsaved photos.
- */
-export function cleanupAttachmentStorage(
-  entryIds: ReadonlySet<string>,
-  referencedPaths: ReadonlySet<string>,
-): void {
-  try {
-    const drafts = new Directory(Paths.document, PHOTO_ROOT, DRAFT_FOLDER);
+    const drafts = draftDirectory();
 
     if (drafts.exists) {
       drafts.delete();
     }
   } catch (error) {
-    console.warn("Could not clear the photo drafts folder", error);
-  }
-
-  let root: Directory;
-
-  try {
-    root = photoRoot();
-
-    if (!root.exists) {
-      return;
-    }
-  } catch (error) {
-    console.warn("Could not inspect photo storage", error);
-    return;
-  }
-
-  let items: (File | Directory)[];
-
-  try {
-    items = root.list();
-  } catch (error) {
-    console.warn("Could not list photo storage", error);
-    return;
-  }
-
-  for (const item of items) {
-    if (!(item instanceof Directory) || item.name === DRAFT_FOLDER) {
-      continue;
-    }
-
-    if (!entryIds.has(item.name)) {
-      try {
-        item.delete();
-      } catch (error) {
-        console.warn("Could not delete an orphaned photo folder", error);
-      }
-      continue;
-    }
-
-    let files: (File | Directory)[];
-
-    try {
-      files = item.list();
-    } catch {
-      continue;
-    }
-
-    for (const file of files) {
-      if (!(file instanceof File)) {
-        continue;
-      }
-
-      const relativePath = `${PHOTO_ROOT}/${item.name}/${file.name}`;
-
-      if (!referencedPaths.has(relativePath)) {
-        try {
-          file.delete();
-        } catch (error) {
-          console.warn("Could not delete an unreferenced photo", error);
-        }
-      }
-    }
+    console.warn("Could not clear photo drafts", error);
   }
 }

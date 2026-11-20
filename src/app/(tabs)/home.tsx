@@ -12,12 +12,14 @@ import { QuoteCard } from "@/components/home/QuoteCard";
 import { WeekDots } from "@/components/home/WeekDots";
 import { PromptCard } from "@/components/journal/PromptCard";
 import { getFloatingTabBarSpace } from "@/constants/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import { useCurrentQuote } from "@/hooks/useCurrentQuote";
+import { isCurrentUser } from "@/services/auth/authInstance";
+import { describeFirestoreError } from "@/services/firestore/firestoreErrors";
 import {
   getEntriesForDate,
   getEntryDates,
   getMostRecentEntry,
-  getStreak,
 } from "@/services/journalService";
 import { getPromptForToday } from "@/services/promptService";
 import type { JournalEntryWithAttachments } from "@/types/journal";
@@ -30,12 +32,14 @@ import {
   startOfWeekMonday,
   todayKey,
 } from "@/utils/date";
+import { computeStreak } from "@/utils/streak";
 
 type HomeStatus = "loading" | "ready" | "error";
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { uid } = useAuth();
   const { quote } = useCurrentQuote();
   const prompt = getPromptForToday();
   const today = todayKey();
@@ -44,14 +48,19 @@ export default function HomeScreen() {
   const [streak, setStreak] = useState(0);
   const [memory, setMemory] = useState<JournalEntryWithAttachments | null>(null);
   const [status, setStatus] = useState<HomeStatus>("loading");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadSummary = useCallback(async () => {
+    if (!uid) {
+      setStatus("error");
+      setErrorMessage("Please sign in to see your day.");
+      return;
+    }
+
     try {
-      const [dates, currentStreak] = await Promise.all([
-        getEntryDates(),
-        getStreak(),
-      ]);
-      const yearAgoEntries = await getEntriesForDate(shiftYears(today, -1));
+      const dates = await getEntryDates(uid);
+      const currentStreak = computeStreak(dates, today);
+      const yearAgoEntries = await getEntriesForDate(uid, shiftYears(today, -1));
       // Entries come back oldest first, so the last one is the newest.
       const yearAgoMemory =
         yearAgoEntries.length > 0
@@ -59,17 +68,29 @@ export default function HomeScreen() {
           : null;
       // Prefer a memory from a year ago. Otherwise fall back to the latest
       // entry so the card is useful before the journal is a year old.
-      const nextMemory = yearAgoMemory ?? (await getMostRecentEntry());
+      const nextMemory = yearAgoMemory ?? (await getMostRecentEntry(uid));
+
+      if (!isCurrentUser(uid)) {
+        return;
+      }
 
       setEntryDates(dates);
       setStreak(currentStreak);
       setMemory(nextMemory);
+      setErrorMessage(null);
       setStatus("ready");
     } catch (error) {
+      if (!isCurrentUser(uid)) {
+        return;
+      }
+
       console.warn("Failed to load the home summary", error);
+      setErrorMessage(
+        describeFirestoreError(error, "We couldn't open your day."),
+      );
       setStatus("error");
     }
-  }, [today]);
+  }, [today, uid]);
 
   useFocusEffect(
     useCallback(() => {
@@ -164,7 +185,8 @@ export default function HomeScreen() {
                 We couldn&rsquo;t open your day
               </Text>
               <Text className="mt-xs text-secondary text-content-secondary">
-                Your moments are still stored on this device.
+                {errorMessage ??
+                  "Check your internet connection and try again."}
               </Text>
               <Pressable
                 onPress={retry}

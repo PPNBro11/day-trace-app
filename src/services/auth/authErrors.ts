@@ -20,6 +20,11 @@ const MESSAGES: Record<string, string> = {
   "auth/weak-password": "Choose a password with at least 8 characters.",
   "auth/too-many-requests":
     "Too many attempts. Please wait a moment and try again.",
+  "auth/requires-recent-login":
+    "Please confirm your password again to finish deleting your account.",
+  "auth/user-token-expired":
+    "Your session expired. Please sign in again and retry.",
+  "auth/no-current-user": "Please sign in to continue.",
   "auth/network-request-failed":
     "You appear to be offline. Check your connection and try again.",
   "auth/operation-not-allowed":

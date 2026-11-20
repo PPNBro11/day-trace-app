@@ -20,11 +20,13 @@ import { PromptCard } from "@/components/journal/PromptCard";
 import { StreakPill } from "@/components/journal/StreakPill";
 import { WeekStrip } from "@/components/journal/WeekStrip";
 import { getFloatingTabBarSpace } from "@/constants/navigation";
+import { useAuth } from "@/contexts/AuthContext";
+import { isCurrentUser } from "@/services/auth/authInstance";
+import { describeFirestoreError } from "@/services/firestore/firestoreErrors";
 import {
   deleteEntry,
   getEntriesForDate,
   getEntryDates,
-  getStreak,
 } from "@/services/journalService";
 import { getPromptForToday } from "@/services/promptService";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -36,6 +38,7 @@ import {
   todayKey,
 } from "@/utils/date";
 import { numberToWord } from "@/utils/format";
+import { computeStreak } from "@/utils/streak";
 
 type LoadStatus = "loading" | "ready" | "error";
 
@@ -55,6 +58,7 @@ export default function JournalScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, shadows } = useTheme();
+  const { uid } = useAuth();
   const tabBarSpace = getFloatingTabBarSpace(insets.bottom, 96);
   const fabBottom = getFloatingTabBarSpace(insets.bottom, 0) + 16;
   const today = todayKey();
@@ -63,6 +67,7 @@ export default function JournalScreen() {
   const [entryDates, setEntryDates] = useState<string[]>([]);
   const [streak, setStreak] = useState(0);
   const [status, setStatus] = useState<LoadStatus>("loading");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const prompt = getPromptForToday();
@@ -87,11 +92,15 @@ export default function JournalScreen() {
   );
 
   const loadData = useCallback(async () => {
+    if (!uid) {
+      setErrorMessage("Please sign in to open your journal.");
+      setStatus("error");
+      return;
+    }
+
     try {
-      const [dates, currentStreak] = await Promise.all([
-        getEntryDates(),
-        getStreak(),
-      ]);
+      const dates = await getEntryDates(uid);
+      const currentStreak = computeStreak(dates, today);
       const freshEntryDateSet = new Set(dates);
       const effectiveDate = isSelectableDate(
         selectedDate,
@@ -101,21 +110,33 @@ export default function JournalScreen() {
         ? selectedDate
         : today;
 
+      const dayEntries = await getEntriesForDate(uid, effectiveDate);
+
+      if (!isCurrentUser(uid)) {
+        return;
+      }
+
       if (effectiveDate !== selectedDate) {
         selectDate(effectiveDate);
       }
 
-      const dayEntries = await getEntriesForDate(effectiveDate);
-
       setEntries(dayEntries);
       setEntryDates(dates);
       setStreak(currentStreak);
+      setErrorMessage(null);
       setStatus("ready");
     } catch (error) {
+      if (!isCurrentUser(uid)) {
+        return;
+      }
+
       console.warn("Failed to load journal data", error);
+      setErrorMessage(
+        describeFirestoreError(error, "We couldn't open your journal."),
+      );
       setStatus("error");
     }
-  }, [selectedDate, selectDate, today]);
+  }, [selectedDate, selectDate, today, uid]);
 
   useFocusEffect(
     useCallback(() => {
@@ -163,13 +184,20 @@ export default function JournalScreen() {
             text: "Delete",
             style: "destructive",
             onPress: async () => {
+              if (!uid) {
+                return;
+              }
+
               try {
-                await deleteEntry(entry.id);
+                await deleteEntry(uid, entry.id);
                 await loadData();
-              } catch {
+              } catch (error) {
                 Alert.alert(
                   "Couldn't delete this moment",
-                  "Your entry is still in your journal. Please try again.",
+                  describeFirestoreError(
+                    error,
+                    "Your entry is still in your journal. Please try again.",
+                  ),
                 );
               }
             },
@@ -177,7 +205,7 @@ export default function JournalScreen() {
         ],
       );
     },
-    [loadData],
+    [loadData, uid],
   );
 
   if (status === "loading") {
@@ -199,7 +227,10 @@ export default function JournalScreen() {
         <EmptyState
           icon={<CircleAlert color={colors.accent.text} size={28} />}
           title="We couldn't open your journal"
-          description="Your moments are stored on this device. Please try again."
+          description={
+            errorMessage ??
+            "Check your internet connection and try again."
+          }
           actionLabel="Try again"
           onAction={() => {
             setStatus("loading");

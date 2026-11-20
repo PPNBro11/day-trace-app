@@ -36,7 +36,6 @@
           "imageWidth": 76
         }
       ],
-      "expo-sqlite",
       [
         "expo-image-picker",
         {

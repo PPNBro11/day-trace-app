@@ -1,5 +1,17 @@
-import { getCategory, isCategoryId } from "../constants/categories";
-import { isMoodId } from "../constants/moods";
+import {
+  deleteDoc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from "firebase/firestore";
+
 import type {
   CategoryId,
   JournalEntry,
@@ -10,253 +22,267 @@ import type {
   PhotoAttachment,
   PhotoChanges,
 } from "../types/journal";
-import { addDaysToKey, todayKey } from "../utils/date";
-import { createId } from "../utils/id";
+import { isMoodId } from "../constants/moods";
+import { isCategoryId } from "../constants/categories";
+import { MAX_PHOTOS_PER_ENTRY } from "../constants/photos";
+import { assertCurrentUser } from "./auth/authInstance";
+import { assertOnline } from "./network/connectivity";
+import { discardDraftSession } from "./attachmentService";
 import {
-  cleanupAttachmentStorage,
-  copyDraftsToEntry,
+  entriesCollection,
+  entryDocument,
+  newEntryDocument,
+  requireFirestore,
+} from "./firestore/collections";
+import { mapEntryDocument, toPhotoAttachmentDocument } from "./firestore/mappers";
+import {
   deleteEntryPhotoFolder,
-  deletePhotoFile,
-  discardDraftSession,
-  resolvePhotoUri,
-  type StoredAttachmentInput,
-} from "./attachmentService";
-import { getDatabase } from "./database";
+  deleteEntryPhotoFolderQuietly,
+  deleteLocalPhotoFilesQuietly,
+  PhotoStorageError,
+  saveDraftPhotos,
+  type PhotoProgress,
+} from "./storage/photoService";
 
-interface JournalEntryRow {
-  id: string;
+const BATCH_LIMIT = 400;
+
+/**
+ * Every journal operation needs the signed-in owner *and* a connection. The
+ * check fails before a request starts so the UI can show a clear message
+ * instead of waiting for the Firebase SDK's retry window.
+ */
+async function assertReadyForCloud(uid: string): Promise<void> {
+  assertCurrentUser(uid);
+  await assertOnline();
+}
+
+function normaliseInput(input: JournalEntryInput | JournalEntryUpdate): {
   title: string;
   content: string;
-  entry_date: string;
-  category: string;
-  mood: string | null;
-  prompt_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-interface PhotoAttachmentRow {
-  id: string;
-  entry_id: string;
-  local_uri: string;
-  created_at: string;
-}
-
-function mapEntry(row: JournalEntryRow): JournalEntry {
+  category: CategoryId;
+  mood: MoodId | null;
+} {
   return {
-    id: row.id,
-    title: row.title,
-    content: row.content,
-    entryDate: row.entry_date,
-    category: getCategory(row.category).id,
-    mood: isMoodId(row.mood) ? row.mood : null,
-    promptId: row.prompt_id,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    title: input.title.trim(),
+    content: input.content.trim(),
+    category: isCategoryId(input.category) ? input.category : "other",
+    mood: isMoodId(input.mood) ? input.mood : null,
   };
 }
 
-function mapAttachment(row: PhotoAttachmentRow): PhotoAttachment {
-  return {
-    id: row.id,
-    entryId: row.entry_id,
-    localUri: resolvePhotoUri(row.local_uri),
-    createdAt: row.created_at,
-  };
-}
-
-async function getAttachmentsByEntry(
-  entryIds: string[],
-): Promise<Map<string, PhotoAttachment[]>> {
-  const attachmentsByEntry = new Map<string, PhotoAttachment[]>();
-
-  if (entryIds.length === 0) {
-    return attachmentsByEntry;
+function assertPhotoCount(count: number): void {
+  if (count > MAX_PHOTOS_PER_ENTRY) {
+    throw new PhotoStorageError(
+      "limit",
+      `You can attach up to ${MAX_PHOTOS_PER_ENTRY} photos to one entry.`,
+    );
   }
-
-  const database = await getDatabase();
-  const placeholders = entryIds.map(() => "?").join(", ");
-  const rows = await database.getAllAsync<PhotoAttachmentRow>(
-    `SELECT id, entry_id, local_uri, created_at
-     FROM photo_attachments
-     WHERE entry_id IN (${placeholders})
-     ORDER BY rowid ASC`,
-    ...entryIds,
-  );
-
-  for (const row of rows) {
-    const attachment = mapAttachment(row);
-    const existing = attachmentsByEntry.get(attachment.entryId) ?? [];
-    existing.push(attachment);
-    attachmentsByEntry.set(attachment.entryId, existing);
-  }
-
-  return attachmentsByEntry;
-}
-
-function withAttachments(
-  entries: JournalEntry[],
-  attachmentsByEntry: Map<string, PhotoAttachment[]>,
-): JournalEntryWithAttachments[] {
-  return entries.map((entry) => ({
-    ...entry,
-    attachments: attachmentsByEntry.get(entry.id) ?? [],
-  }));
 }
 
 export async function getEntriesForDate(
+  uid: string,
   entryDate: string,
 ): Promise<JournalEntryWithAttachments[]> {
-  const database = await getDatabase();
-  const rows = await database.getAllAsync<JournalEntryRow>(
-    `SELECT id, title, content, entry_date, category, mood, prompt_id, created_at, updated_at
-     FROM journal_entries
-     WHERE entry_date = ?
-     ORDER BY created_at ASC`,
-    entryDate,
+  await assertReadyForCloud(uid);
+
+  const snapshot = await getDocs(
+    query(entriesCollection(uid), where("entryDate", "==", entryDate)),
   );
 
-  const entries = rows.map(mapEntry);
-  const attachmentsByEntry = await getAttachmentsByEntry(
-    entries.map((entry) => entry.id),
-  );
-
-  return withAttachments(entries, attachmentsByEntry);
+  return snapshot.docs
+    .map((document) =>
+      mapEntryDocument(document.id, document.data(), uid),
+    )
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export async function getEntryById(
+  uid: string,
   id: string,
 ): Promise<JournalEntryWithAttachments | null> {
-  const database = await getDatabase();
-  const row = await database.getFirstAsync<JournalEntryRow>(
-    `SELECT id, title, content, entry_date, category, mood, prompt_id, created_at, updated_at
-     FROM journal_entries
-     WHERE id = ?`,
-    id,
-  );
+  await assertReadyForCloud(uid);
 
-  if (!row) {
-    return null;
-  }
+  const snapshot = await getDoc(entryDocument(uid, id));
 
-  const entry = mapEntry(row);
-  const attachmentsByEntry = await getAttachmentsByEntry([entry.id]);
-
-  return withAttachments([entry], attachmentsByEntry)[0];
+  return snapshot.exists()
+    ? mapEntryDocument(snapshot.id, snapshot.data(), uid)
+    : null;
 }
 
-export async function getEntryDates(): Promise<string[]> {
-  const database = await getDatabase();
-  const rows = await database.getAllAsync<{ entry_date: string }>(
-    `SELECT DISTINCT entry_date
-     FROM journal_entries
-     ORDER BY entry_date ASC`,
-  );
+export async function getEntryDates(uid: string): Promise<string[]> {
+  await assertReadyForCloud(uid);
 
-  return rows.map((row) => row.entry_date);
+  const snapshot = await getDocs(
+    query(entriesCollection(uid), orderBy("entryDate", "asc")),
+  );
+  const dates = new Set<string>();
+
+  for (const document of snapshot.docs) {
+    const entryDate = document.data().entryDate;
+
+    if (typeof entryDate === "string" && entryDate.length > 0) {
+      dates.add(entryDate);
+    }
+  }
+
+  return [...dates].sort();
 }
 
 /**
- * The newest entry in the journal, used by Home when there is no entry from a
- * previous year to resurface. Returns null only when the journal is empty.
+ * Finds the newest entry without needing a composite index: locate the latest
+ * `entryDate` with a single-field query, then reuse that day's entries so the
+ * newest `createdAt` wins. Ordering by two fields would require a manually
+ * deployed index, which made the home screen fail on fresh projects.
  */
-export async function getMostRecentEntry(): Promise<JournalEntryWithAttachments | null> {
-  const database = await getDatabase();
-  const row = await database.getFirstAsync<JournalEntryRow>(
-    `SELECT id, title, content, entry_date, category, mood, prompt_id, created_at, updated_at
-     FROM journal_entries
-     ORDER BY entry_date DESC, created_at DESC
-     LIMIT 1`,
+export async function getMostRecentEntry(
+  uid: string,
+): Promise<JournalEntryWithAttachments | null> {
+  await assertReadyForCloud(uid);
+
+  const latest = await getDocs(
+    query(entriesCollection(uid), orderBy("entryDate", "desc"), limit(1)),
   );
 
-  if (!row) {
+  if (latest.empty) {
     return null;
   }
 
-  const entry = mapEntry(row);
-  const attachmentsByEntry = await getAttachmentsByEntry([entry.id]);
+  const latestDocument = latest.docs[0];
+  const entryDate = latestDocument.data().entryDate;
 
-  return withAttachments([entry], attachmentsByEntry)[0];
+  // A document without a usable date can still be the only thing we have.
+  if (typeof entryDate !== "string" || entryDate.length === 0) {
+    return mapEntryDocument(latestDocument.id, latestDocument.data(), uid);
+  }
+
+  const dayEntries = await getEntriesForDate(uid, entryDate);
+
+  return dayEntries.length > 0
+    ? dayEntries[dayEntries.length - 1]
+    : mapEntryDocument(latestDocument.id, latestDocument.data(), uid);
 }
 
 /**
- * Creates an entry and its attachments together. Photos are copied into the
- * permanent entry folder first; if either the copies or the database write
- * fail, the copies are removed and the drafts remain for a retry.
+ * Saves photos into the new entry's local folder, then creates the Firestore
+ * document. If the write fails, the local files written for this attempt are
+ * removed so a retry cannot leave unreachable photos behind. Nothing is
+ * reported as saved unless the document write succeeds.
  */
 export async function createEntryWithPhotos(
+  uid: string,
   input: JournalEntryInput,
   entryDate: string,
   photoChanges: PhotoChanges,
+  onProgress?: PhotoProgress,
 ): Promise<JournalEntry> {
-  const database = await getDatabase();
-  const now = new Date().toISOString();
-  const category: CategoryId = isCategoryId(input.category)
-    ? input.category
-    : "other";
-  const mood: MoodId | null = isMoodId(input.mood) ? input.mood : null;
+  await assertReadyForCloud(uid);
 
-  const entry: JournalEntry = {
-    id: createId(),
-    title: input.title.trim(),
-    content: input.content.trim(),
-    entryDate,
-    category,
-    mood,
-    promptId: input.promptId ?? null,
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  let storedPhotos: StoredAttachmentInput[] = [];
-
-  if (photoChanges.added.length > 0) {
-    if (!photoChanges.draftSessionId) {
-      throw new Error("The selected photos are no longer available.");
-    }
-
-    try {
-      storedPhotos = await copyDraftsToEntry(
-        photoChanges.draftSessionId,
-        entry.id,
-        photoChanges.added,
-      );
-    } catch (error) {
-      deleteEntryPhotoFolder(entry.id);
-      throw error;
-    }
-  }
+  const values = normaliseInput(input);
+  const entryRef = newEntryDocument(uid);
+  const saved: PhotoAttachment[] = [];
 
   try {
-    await database.withTransactionAsync(async () => {
-      await database.runAsync(
-        `INSERT INTO journal_entries
-           (id, title, content, entry_date, category, mood, prompt_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        entry.id,
-        entry.title,
-        entry.content,
-        entry.entryDate,
-        entry.category,
-        entry.mood,
-        entry.promptId,
-        entry.createdAt,
-        entry.updatedAt,
-      );
-
-      for (const photo of storedPhotos) {
-        await database.runAsync(
-          `INSERT INTO photo_attachments (id, entry_id, local_uri, created_at)
-           VALUES (?, ?, ?, ?)`,
-          photo.id,
-          entry.id,
-          photo.relativePath,
-          photo.createdAt,
+    if (photoChanges.added.length > 0) {
+      if (!photoChanges.draftSessionId) {
+        throw new PhotoStorageError(
+          "missing",
+          "The selected photos are no longer available. Please pick them again.",
         );
       }
+
+      saved.push(
+        ...(await saveDraftPhotos({
+          uid,
+          entryId: entryRef.id,
+          photos: photoChanges.added,
+          onProgress,
+        })),
+      );
+    }
+
+    assertPhotoCount(saved.length);
+    const now = new Date().toISOString();
+
+    await setDoc(entryRef, {
+      title: values.title,
+      content: values.content,
+      entryDate,
+      category: values.category,
+      mood: values.mood,
+      promptId: input.promptId ?? null,
+      photos: saved.map(toPhotoAttachmentDocument),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    if (photoChanges.draftSessionId) {
+      discardDraftSession(photoChanges.draftSessionId);
+    }
+
+    return {
+      id: entryRef.id,
+      title: values.title,
+      content: values.content,
+      entryDate,
+      category: values.category,
+      mood: values.mood,
+      promptId: input.promptId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    await deleteLocalPhotoFilesQuietly(saved.map((photo) => photo.localPath));
+    await deleteEntryPhotoFolderQuietly(uid, entryRef.id);
+    throw error;
+  }
+}
+
+export async function updateEntry(
+  uid: string,
+  id: string,
+  input: JournalEntryUpdate,
+  photoChanges: PhotoChanges,
+  onProgress?: PhotoProgress,
+): Promise<void> {
+  await assertReadyForCloud(uid);
+
+  const values = normaliseInput(input);
+  const saved: PhotoAttachment[] = [];
+  const kept = photoChanges.kept.slice(0, MAX_PHOTOS_PER_ENTRY);
+
+  try {
+    if (photoChanges.added.length > 0) {
+      if (!photoChanges.draftSessionId) {
+        throw new PhotoStorageError(
+          "missing",
+          "The selected photos are no longer available. Please pick them again.",
+        );
+      }
+
+      saved.push(
+        ...(await saveDraftPhotos({
+          uid,
+          entryId: id,
+          photos: photoChanges.added,
+          onProgress,
+        })),
+      );
+    }
+
+    const photos = [...kept, ...saved];
+
+    assertPhotoCount(photos.length);
+
+    await updateDoc(entryDocument(uid, id), {
+      title: values.title,
+      content: values.content,
+      category: values.category,
+      mood: values.mood,
+      photos: photos.map(toPhotoAttachmentDocument),
+      updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    deleteEntryPhotoFolder(entry.id);
+    await deleteLocalPhotoFilesQuietly(saved.map((photo) => photo.localPath));
     throw error;
   }
 
@@ -264,152 +290,42 @@ export async function createEntryWithPhotos(
     discardDraftSession(photoChanges.draftSessionId);
   }
 
-  return entry;
+  // The document is already the source of truth. A failed local deletion is
+  // logged and retried by account deletion rather than failing the save.
+  await deleteLocalPhotoFilesQuietly(
+    photoChanges.removed.map((photo) => photo.localPath),
+  );
 }
 
-export async function updateEntry(
-  id: string,
-  input: JournalEntryUpdate,
-  photoChanges?: PhotoChanges,
-): Promise<void> {
-  const database = await getDatabase();
-  const category: CategoryId = isCategoryId(input.category)
-    ? input.category
-    : "other";
-  const mood: MoodId | null = isMoodId(input.mood) ? input.mood : null;
-  const added = photoChanges?.added ?? [];
-  const removedIds = photoChanges?.removedIds ?? [];
-  let storedPhotos: StoredAttachmentInput[] = [];
-  let removedPaths: string[] = [];
+export async function deleteEntry(uid: string, id: string): Promise<void> {
+  await assertReadyForCloud(uid);
 
-  if (added.length > 0) {
-    if (!photoChanges?.draftSessionId) {
-      throw new Error("The selected photos are no longer available.");
-    }
-
-    storedPhotos = await copyDraftsToEntry(
-      photoChanges.draftSessionId,
-      id,
-      added,
-    );
-  }
+  await deleteDoc(entryDocument(uid, id));
 
   try {
-    if (removedIds.length > 0) {
-      const placeholders = removedIds.map(() => "?").join(", ");
-      const removedRows = await database.getAllAsync<{ local_uri: string }>(
-        `SELECT local_uri FROM photo_attachments
-         WHERE entry_id = ? AND id IN (${placeholders})`,
-        id,
-        ...removedIds,
-      );
-      removedPaths = removedRows.map((row) => row.local_uri);
-    }
-
-    await database.withTransactionAsync(async () => {
-      const result = await database.runAsync(
-        `UPDATE journal_entries
-         SET title = ?, content = ?, category = ?, mood = ?, updated_at = ?
-         WHERE id = ?`,
-        input.title.trim(),
-        input.content.trim(),
-        category,
-        mood,
-        new Date().toISOString(),
-        id,
-      );
-
-      if (result.changes === 0) {
-        throw new Error("Journal entry could not be found.");
-      }
-
-      for (const photo of storedPhotos) {
-        await database.runAsync(
-          `INSERT INTO photo_attachments (id, entry_id, local_uri, created_at)
-           VALUES (?, ?, ?, ?)`,
-          photo.id,
-          id,
-          photo.relativePath,
-          photo.createdAt,
-        );
-      }
-
-      for (const attachmentId of removedIds) {
-        await database.runAsync(
-          "DELETE FROM photo_attachments WHERE entry_id = ? AND id = ?",
-          id,
-          attachmentId,
-        );
-      }
-    });
+    await deleteEntryPhotoFolder(uid, id);
   } catch (error) {
-    for (const photo of storedPhotos) {
-      deletePhotoFile(photo.relativePath);
+    // The entry is gone from the journal; leftover files cannot be reached
+    // from the UI and are cleaned up when the account is deleted.
+    console.warn("Could not delete an entry's local photos", error);
+  }
+}
+
+/** Deletes every entry document for a user, used by account deletion. */
+export async function deleteAllEntries(uid: string): Promise<void> {
+  await assertReadyForCloud(uid);
+
+  const snapshot = await getDocs(entriesCollection(uid));
+  const refs = snapshot.docs.map((document) => document.ref);
+  const database = requireFirestore();
+
+  for (let index = 0; index < refs.length; index += BATCH_LIMIT) {
+    const batch = writeBatch(database);
+
+    for (const ref of refs.slice(index, index + BATCH_LIMIT)) {
+      batch.delete(ref);
     }
-    throw error;
+
+    await batch.commit();
   }
-
-  if (photoChanges?.draftSessionId) {
-    discardDraftSession(photoChanges.draftSessionId);
-  }
-
-  for (const relativePath of removedPaths) {
-    deletePhotoFile(relativePath);
-  }
-}
-
-export async function deleteEntry(id: string): Promise<void> {
-  const database = await getDatabase();
-
-  await database.withTransactionAsync(async () => {
-    await database.runAsync("DELETE FROM journal_entries WHERE id = ?", id);
-  });
-
-  deleteEntryPhotoFolder(id);
-}
-
-/**
- * Runs at startup: clears drafts left by interrupted editors and removes
- * photo files that no longer have a database reference.
- */
-export async function performPhotoCleanup(): Promise<void> {
-  const database = await getDatabase();
-  const entries = await database.getAllAsync<{ id: string }>(
-    "SELECT id FROM journal_entries",
-  );
-  const attachments = await database.getAllAsync<{ local_uri: string }>(
-    "SELECT local_uri FROM photo_attachments",
-  );
-
-  cleanupAttachmentStorage(
-    new Set(entries.map((entry) => entry.id)),
-    new Set(attachments.map((attachment) => attachment.local_uri)),
-  );
-}
-
-export async function getStreak(): Promise<number> {
-  const dates = await getEntryDates();
-
-  if (dates.length === 0) {
-    return 0;
-  }
-
-  const latest = dates[dates.length - 1];
-  const today = todayKey();
-  const yesterday = addDaysToKey(today, -1);
-
-  if (latest !== today && latest !== yesterday) {
-    return 0;
-  }
-
-  const dateSet = new Set(dates);
-  let streak = 0;
-  let cursor = latest;
-
-  while (dateSet.has(cursor)) {
-    streak += 1;
-    cursor = addDaysToKey(cursor, -1);
-  }
-
-  return streak;
 }

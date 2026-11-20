@@ -1,8 +1,10 @@
-import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 
 import { HillsScene } from "@/components/home/HillsScene";
+import { JournalPhoto } from "@/components/journal/JournalPhoto";
+import { useAuth } from "@/contexts/AuthContext";
+import { resolvePhotoUri } from "@/services/storage/photoService";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, spacing, typography } from "@/theme/tokens";
 import type { JournalEntryWithAttachments } from "@/types/journal";
@@ -16,6 +18,7 @@ type OnThisDayCardProps = {
 
 export function OnThisDayCard({ entry, today, onPress }: OnThisDayCardProps) {
   const { colors, shadows } = useTheme();
+  const { uid } = useAuth();
   const thumbnail = entry.attachments[0];
   const displayTitle = entry.title.trim() || "Untitled moment";
   const written = formatRelativeDay(entry.entryDate, today);
@@ -42,11 +45,11 @@ export function OnThisDayCard({ entry, today, onPress }: OnThisDayCardProps) {
         style={[styles.thumbnail, { backgroundColor: colors.scene.sky }]}
       >
         {thumbnail ? (
-          <Image
-            source={{ uri: thumbnail.localUri }}
+          <JournalPhoto
+            uri={resolvePhotoUri(thumbnail, uid)}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
-            transition={150}
+            accessibilityLabel="Attached photograph"
           />
         ) : (
           <HillsScene />

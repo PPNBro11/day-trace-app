@@ -1,3 +1,5 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
 import { QUOTES, type Quote } from "@/constants/quotes";
 import {
   createQuoteBag,
@@ -6,20 +8,14 @@ import {
   type QuoteBag,
 } from "@/utils/quote";
 
-import { getDatabase } from "./database";
-
-const QUOTE_BAG_KEY = "quote_bag";
+const QUOTE_BAG_KEY = "daytrace.quote-bag";
 
 async function readBag(): Promise<QuoteBag> {
   try {
-    const database = await getDatabase();
-    const row = await database.getFirstAsync<{ value: string }>(
-      "SELECT value FROM app_settings WHERE key = ?",
-      QUOTE_BAG_KEY,
-    );
+    const stored = await AsyncStorage.getItem(QUOTE_BAG_KEY);
 
-    if (row) {
-      const parsed: unknown = JSON.parse(row.value);
+    if (stored) {
+      const parsed: unknown = JSON.parse(stored);
 
       if (isQuoteBag(parsed)) {
         return parsed;
@@ -33,14 +29,7 @@ async function readBag(): Promise<QuoteBag> {
 }
 
 async function saveBag(bag: QuoteBag): Promise<void> {
-  const database = await getDatabase();
-  await database.runAsync(
-    `INSERT INTO app_settings (key, value)
-     VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    QUOTE_BAG_KEY,
-    JSON.stringify(bag),
-  );
+  await AsyncStorage.setItem(QUOTE_BAG_KEY, JSON.stringify(bag));
 }
 
 /**

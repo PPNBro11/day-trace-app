@@ -9,7 +9,9 @@ import Camera from "lucide-react-native/icons/camera";
 import X from "lucide-react-native/icons/x";
 
 import { JournalPhoto } from "@/components/journal/JournalPhoto";
+import { useAuth } from "@/contexts/AuthContext";
 import { MAX_PHOTOS_PER_ENTRY } from "@/services/attachmentService";
+import { resolvePhotoUri } from "@/services/storage/photoService";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, spacing } from "@/theme/tokens";
 import type { EditorPhoto } from "@/types/journal";
@@ -30,9 +32,9 @@ function photoKey(photo: EditorPhoto): string {
   return photo.kind === "saved" ? photo.attachment.id : photo.photo.id;
 }
 
-function photoUri(photo: EditorPhoto): string {
+function photoUri(photo: EditorPhoto, ownerUid: string | null): string | null {
   return photo.kind === "saved"
-    ? photo.attachment.localUri
+    ? resolvePhotoUri(photo.attachment, ownerUid)
     : photo.photo.localUri;
 }
 
@@ -40,11 +42,13 @@ function PhotoTile({
   photo,
   index,
   total,
+  ownerUid,
   onRemove,
 }: {
   photo: EditorPhoto;
   index: number;
   total: number;
+  ownerUid: string | null;
   onRemove: (photo: EditorPhoto) => void;
 }) {
   const { colors } = useTheme();
@@ -52,7 +56,7 @@ function PhotoTile({
   return (
     <View style={{ width: TILE_SIZE, height: TILE_SIZE }}>
       <JournalPhoto
-        uri={photoUri(photo)}
+        uri={photoUri(photo, ownerUid)}
         style={{
           width: TILE_SIZE,
           height: TILE_SIZE,
@@ -89,6 +93,7 @@ export function EditorPhotoRow({
   onRemove,
 }: EditorPhotoRowProps) {
   const { colors } = useTheme();
+  const { uid } = useAuth();
   const canAdd = photos.length < MAX_PHOTOS_PER_ENTRY;
 
   return (
@@ -141,6 +146,7 @@ export function EditorPhotoRow({
               photo={photo}
               index={index}
               total={photos.length}
+              ownerUid={uid}
               onRemove={onRemove}
             />
           ))}

@@ -21,8 +21,12 @@ import {
 import * as SystemUI from "expo-system-ui";
 import { vars } from "nativewind";
 
+import { useAuth } from "@/contexts/AuthContext";
+import { isCurrentUser } from "@/services/auth/authInstance";
 import {
-  getThemePreference,
+  cacheThemePreference,
+  fetchThemePreference,
+  getCachedThemePreference,
   saveThemePreference,
   type ThemePreference,
 } from "@/services/settingsService";
@@ -45,6 +49,8 @@ type ThemeContextValue = {
   statusBarStyle: "light" | "dark";
   keyboardAppearance: "light" | "dark";
   blurTint: "light" | "dark";
+  /** Set when the chosen theme could not be synced to the account. */
+  syncError: string | null;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -67,10 +73,12 @@ function applyColorScheme(preference: ThemePreference): void {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const { uid, initializing } = useAuth();
   const systemScheme = useColorScheme();
   const [preference, setPreferenceState] =
     useState<ThemePreference>("system");
   const [ready, setReady] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   // The web build is server-rendered in the light theme, so the first client
   // render has to match it before we can trust `useColorScheme`. Without this
   // React reports a hydration mismatch on every page load. `useSyncExternalStore`
@@ -87,6 +95,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const previousScheme = useRef<ThemeScheme>(
     systemScheme === "dark" ? "dark" : "light",
   );
+  const themeRequest = useRef(0);
 
   const scheme: ThemeScheme = hasMounted
     ? preference === "system"
@@ -96,40 +105,99 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       : preference
     : "light";
 
+  // Load the cached theme first (instant, offline-friendly), then reconcile
+  // with the account's Firestore preference. Signed-out users always start in
+  // the system theme so one account's choice never leaks into another's.
   useEffect(() => {
-    let mounted = true;
+    if (initializing) {
+      return;
+    }
 
-    getThemePreference()
-      .then((storedPreference) => {
-        if (!mounted) {
+    let mounted = true;
+    const requestId = themeRequest.current + 1;
+    themeRequest.current = requestId;
+
+    const isLatest = () =>
+      mounted &&
+      requestId === themeRequest.current &&
+      (uid === null || isCurrentUser(uid));
+
+    const apply = (nextPreference: ThemePreference) => {
+      applyColorScheme(nextPreference);
+      setPreferenceState(nextPreference);
+    };
+
+    const load = async () => {
+      if (!uid) {
+        if (mounted) {
+          apply("system");
+          setSyncError(null);
+          setReady(true);
+        }
+        return;
+      }
+
+      // The cached theme is enough to reveal the app; the network read below
+      // must never hold the splash screen open.
+      const cached = await getCachedThemePreference(uid);
+
+      if (!mounted) {
+        return;
+      }
+
+      if (cached) {
+        apply(cached);
+      }
+
+      setSyncError(null);
+      setReady(true);
+
+      try {
+        const remote = await fetchThemePreference(uid);
+
+        if (!remote || !isLatest()) {
           return;
         }
 
-        applyColorScheme(storedPreference);
-        setPreferenceState(storedPreference);
-      })
-      .catch((error: unknown) => {
-        console.warn("Could not load theme preference", error);
-      })
-      .finally(() => {
-        if (mounted) {
-          setReady(true);
-        }
-      });
+        apply(remote);
+        void cacheThemePreference(uid, remote);
+      } catch (error) {
+        // The cached theme keeps working; the journal is unaffected.
+        console.warn("Could not load the account's theme preference", error);
+      }
+    };
+
+    void load();
 
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [initializing, uid]);
 
-  const setPreference = useCallback((nextPreference: ThemePreference) => {
-    applyColorScheme(nextPreference);
-    setPreferenceState(nextPreference);
+  const setPreference = useCallback(
+    (nextPreference: ThemePreference) => {
+      applyColorScheme(nextPreference);
+      setPreferenceState(nextPreference);
+      setSyncError(null);
 
-    void saveThemePreference(nextPreference).catch((error: unknown) => {
-      console.warn("Could not save theme preference", error);
-    });
-  }, []);
+      if (!uid) {
+        return;
+      }
+
+      void saveThemePreference(uid, nextPreference).catch(
+        (error: unknown) => {
+          console.warn("Could not save the theme preference", error);
+
+          if (isCurrentUser(uid)) {
+            setSyncError(
+              "Your theme is saved on this device, but it couldn't sync to your account.",
+            );
+          }
+        },
+      );
+    },
+    [uid],
+  );
 
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(palette[scheme].background).catch(
@@ -190,8 +258,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       statusBarStyle: scheme === "dark" ? "light" : "dark",
       keyboardAppearance: scheme,
       blurTint: scheme,
+      syncError,
     }),
-    [preference, ready, scheme, setPreference],
+    [preference, ready, scheme, setPreference, syncError],
   );
 
   return (

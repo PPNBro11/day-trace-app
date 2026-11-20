@@ -86,7 +86,7 @@ function normalizeBag<TQuote extends { id: string }>(
   return {
     order: bag.order,
     position: Math.min(Math.max(bag.position, 0), bag.order.length),
-    lastShownId: bag.lastShownId,
+    lastShownId: bag.lastShownId ?? null,
   };
 }
 
@@ -165,5 +165,11 @@ export function isQuoteBag(value: unknown): value is QuoteBag {
     return false;
   }
 
-  return lastShownId === null || typeof lastShownId === "string";
+  // `lastShownId` may be missing in a bag stored by an older build; it is
+  // treated as "nothing shown yet" rather than rejected.
+  return (
+    lastShownId === undefined ||
+    lastShownId === null ||
+    typeof lastShownId === "string"
+  );
 }

@@ -6,6 +6,8 @@ import { JournalPhoto } from "@/components/journal/JournalPhoto";
 import { MoodChip } from "@/components/journal/MoodChip";
 import { getCategory } from "@/constants/categories";
 import { getMood } from "@/constants/moods";
+import { useAuth } from "@/contexts/AuthContext";
+import { resolvePhotoUri } from "@/services/storage/photoService";
 import { radius, shadows } from "@/theme/tokens";
 import type { JournalEntryWithAttachments } from "@/types/journal";
 import { formatEntryTime } from "@/utils/date";
@@ -29,6 +31,7 @@ export function EntryCard({
   const thumbnail = entry.attachments[0];
   const categoryLabel = getCategory(entry.category).label;
   const moodLabel = getMood(entry.mood).label;
+  const { uid } = useAuth();
   const longPressed = useRef(false);
 
   return (
@@ -102,7 +105,7 @@ export function EntryCard({
 
           {thumbnail ? (
             <JournalPhoto
-              uri={thumbnail.localUri}
+              uri={resolvePhotoUri(thumbnail, uid)}
               style={{
                 width: 80,
                 height: 80,

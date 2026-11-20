@@ -20,11 +20,12 @@ import CircleAlert from "lucide-react-native/icons/circle-alert";
 import { CategoryChip } from "@/components/journal/CategoryChip";
 import { EmptyState } from "@/components/journal/EmptyState";
 import { JournalPhoto } from "@/components/journal/JournalPhoto";
-import {
-  deleteEntry,
-  getEntryById,
-} from "@/services/journalService";
+import { useAuth } from "@/contexts/AuthContext";
+import { isCurrentUser } from "@/services/auth/authInstance";
+import { describeFirestoreError } from "@/services/firestore/firestoreErrors";
+import { deleteEntry, getEntryById } from "@/services/journalService";
 import { getPromptById } from "@/services/promptService";
+import { resolvePhotoUri } from "@/services/storage/photoService";
 import { colors, radius } from "@/theme/tokens";
 import type { JournalEntryWithAttachments } from "@/types/journal";
 import {
@@ -39,29 +40,51 @@ type LoadStatus = "loading" | "ready" | "error";
 export default function EntryDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { uid } = useAuth();
   const params = useLocalSearchParams<{ id?: string }>();
   const entryId = firstParam(params.id);
   const [entry, setEntry] = useState<JournalEntryWithAttachments | null>(null);
   const [status, setStatus] = useState<LoadStatus>("loading");
+  const [missing, setMissing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadEntry = useCallback(async () => {
-    if (!entryId) {
+    if (!uid || !entryId) {
+      setMissing(false);
+      setErrorMessage("Please sign in to view this moment.");
       setStatus("error");
       return;
     }
 
     try {
-      const found = await getEntryById(entryId);
+      const found = await getEntryById(uid, entryId);
+
+      if (!isCurrentUser(uid)) {
+        return;
+      }
+
       if (!found) {
+        setMissing(true);
         setStatus("error");
         return;
       }
+
       setEntry(found);
+      setMissing(false);
+      setErrorMessage(null);
       setStatus("ready");
-    } catch {
+    } catch (error) {
+      if (!isCurrentUser(uid)) {
+        return;
+      }
+
+      setMissing(false);
+      setErrorMessage(
+        describeFirestoreError(error, "We couldn't load this moment."),
+      );
       setStatus("error");
     }
-  }, [entryId]);
+  }, [entryId, uid]);
 
   useFocusEffect(
     useCallback(() => {
@@ -70,7 +93,7 @@ export default function EntryDetailScreen() {
   );
 
   const handleDelete = () => {
-    if (!entry) {
+    if (!entry || !uid) {
       return;
     }
 
@@ -86,12 +109,15 @@ export default function EntryDetailScreen() {
           style: "destructive",
           onPress: async () => {
             try {
-              await deleteEntry(entry.id);
+              await deleteEntry(uid, entry.id);
               router.back();
-            } catch {
+            } catch (error) {
               Alert.alert(
                 "Couldn't delete this moment",
-                "Your entry is still in your journal. Please try again.",
+                describeFirestoreError(
+                  error,
+                  "Your entry is still in your journal. Please try again.",
+                ),
               );
             }
           },
@@ -116,10 +142,23 @@ export default function EntryDetailScreen() {
       >
         <EmptyState
           icon={<CircleAlert color={colors.primary.dark} size={28} />}
-          title="This moment is missing"
-          description="It may have been deleted. Return to your journal to keep writing."
-          actionLabel="Back to journal"
-          onAction={() => router.back()}
+          title={missing ? "This moment is missing" : "We couldn't load this moment"}
+          description={
+            missing
+              ? "It may have been deleted. Return to your journal to keep writing."
+              : (errorMessage ??
+                "Check your internet connection and try again.")
+          }
+          actionLabel={missing ? "Back to journal" : "Try again"}
+          onAction={() => {
+            if (missing) {
+              router.back();
+              return;
+            }
+
+            setStatus("loading");
+            void loadEntry();
+          }}
         />
       </View>
     );
@@ -214,7 +253,7 @@ export default function EntryDetailScreen() {
             {entry.attachments.map((attachment) => (
               <JournalPhoto
                 key={attachment.id}
-                uri={attachment.localUri}
+                uri={resolvePhotoUri(attachment, uid)}
                 style={{
                   width: "100%",
                   height: 240,

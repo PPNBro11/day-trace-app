@@ -16,7 +16,7 @@ import {
 } from "@expo-google-fonts/poppins";
 
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { performPhotoCleanup } from "@/services/journalService";
+import { discardAllDraftSessions } from "@/services/attachmentService";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -45,9 +45,7 @@ function AppNavigator() {
       return;
     }
 
-    performPhotoCleanup().catch((error: unknown) => {
-      console.warn("Could not clean up photo storage", error);
-    });
+    discardAllDraftSessions();
   }, [appReady]);
 
   if (!appReady) {
@@ -76,11 +74,13 @@ function AppNavigator() {
 }
 
 export default function RootLayout() {
+  // AuthProvider must sit outside ThemeProvider so the theme can follow the
+  // signed-in account and reset when the account changes.
   return (
-    <ThemeProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <ThemeProvider>
         <AppNavigator />
-      </AuthProvider>
-    </ThemeProvider>
+      </ThemeProvider>
+    </AuthProvider>
   );
 }

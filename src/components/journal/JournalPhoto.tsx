@@ -6,7 +6,7 @@ import ImageOff from "lucide-react-native/icons/image-off";
 import { useTheme } from "@/theme/ThemeProvider";
 
 type JournalPhotoProps = {
-  uri: string;
+  uri: string | null;
   style: StyleProp<ImageStyle>;
   accessibilityLabel: string;
   contentFit?: "cover" | "contain";
@@ -14,7 +14,7 @@ type JournalPhotoProps = {
 
 /**
  * Renders a locally stored journal photo and degrades to a clear placeholder
- * when the file has gone missing instead of showing an empty box.
+ * when the file has gone missing instead of showing an empty box or crashing.
  */
 export function JournalPhoto({
   uri,
@@ -23,9 +23,12 @@ export function JournalPhoto({
   contentFit = "cover",
 }: JournalPhotoProps) {
   const { colors } = useTheme();
-  const [missing, setMissing] = useState(false);
+  // Track which URI failed instead of a boolean. A new URI therefore renders
+  // normally without a state-resetting effect.
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const missing = failedUri !== null && failedUri === uri;
 
-  if (missing) {
+  if (!uri || missing) {
     return (
       <View
         accessible
@@ -51,7 +54,7 @@ export function JournalPhoto({
       style={style}
       contentFit={contentFit}
       transition={150}
-      onError={() => setMissing(true)}
+      onError={() => setFailedUri(uri)}
       accessibilityLabel={accessibilityLabel}
     />
   );

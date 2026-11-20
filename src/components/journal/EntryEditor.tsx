@@ -27,6 +27,11 @@ import {
   PhotoAttachmentError,
   pickPhotosFromLibrary,
 } from "@/services/attachmentService";
+import { describeFirestoreError } from "@/services/firestore/firestoreErrors";
+import {
+  PhotoStorageError,
+  type PhotoProgress,
+} from "@/services/storage/photoService";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spacing } from "@/theme/tokens";
 import type {
@@ -58,6 +63,7 @@ type EntryEditorProps = {
   onSubmit: (
     values: EntryEditorValues,
     photoChanges: PhotoChanges,
+    onProgress: PhotoProgress,
   ) => Promise<void>;
 };
 
@@ -93,6 +99,7 @@ export function EntryEditor({
   const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingLabel, setSavingLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const draftSessionIdRef = useRef<string | null>(null);
   const categoryScrollRef = useRef<ScrollViewInstance | null>(null);
@@ -182,29 +189,30 @@ export function EntryEditor({
         ]);
       }
     } catch (photoError) {
-      if (
-        photoError instanceof PhotoAttachmentError &&
-        photoError.code === "permission"
-      ) {
-        if (photoError.canAskAgain) {
-          Alert.alert(
-            "Photo access is needed",
-            "Allow photo access to attach a photo to your entry.",
-          );
-        } else {
-          Alert.alert(
-            "Photo access is off",
-            "Enable photo access in Settings to attach photos to your entries.",
-            [
-              { text: "Not now", style: "cancel" },
-              {
-                text: "Open settings",
-                onPress: () => {
-                  void Linking.openSettings().catch(() => {});
+      if (photoError instanceof PhotoAttachmentError) {
+        if (photoError.code === "permission") {
+          if (photoError.canAskAgain) {
+            Alert.alert(
+              "Photo access is needed",
+              "Allow photo access to attach a photo to your entry.",
+            );
+          } else {
+            Alert.alert(
+              "Photo access is off",
+              "Enable photo access in Settings to attach photos to your entries.",
+              [
+                { text: "Not now", style: "cancel" },
+                {
+                  text: "Open settings",
+                  onPress: () => {
+                    void Linking.openSettings().catch(() => {});
+                  },
                 },
-              },
-            ],
-          );
+              ],
+            );
+          }
+        } else {
+          Alert.alert("Couldn't add that photo", photoError.message);
         }
       } else {
         Alert.alert(
@@ -246,6 +254,14 @@ export function EntryEditor({
 
     setSaving(true);
     setError(null);
+    setSavingLabel(null);
+
+    const savedPhotos = photos.flatMap((photo) =>
+      photo.kind === "saved" ? [photo.attachment] : [],
+    );
+    const removedPhotos = initialPhotos.filter((photo) =>
+      removedPhotoIds.includes(photo.id),
+    );
 
     try {
       await onSubmit(
@@ -257,15 +273,31 @@ export function EntryEditor({
         },
         {
           draftSessionId: draftSessionIdRef.current,
+          kept: savedPhotos,
           added: photos.flatMap((photo) =>
             photo.kind === "draft" ? [photo.photo] : [],
           ),
-          removedIds: removedPhotoIds,
+          removed: removedPhotos,
+        },
+        (completed, total) => {
+          setSavingLabel(
+            total > 0
+              ? `Saving photo ${Math.min(completed + 1, total)} of ${total}…`
+              : null,
+          );
         },
       );
-    } catch {
-      setError("We couldn't save this entry. Please try again.");
+    } catch (saveError) {
+      setError(
+        saveError instanceof PhotoStorageError
+          ? saveError.message
+          : describeFirestoreError(
+              saveError,
+              "We couldn't save this entry. Please try again.",
+            ),
+      );
       setSaving(false);
+      setSavingLabel(null);
     }
   };
 
@@ -478,6 +510,15 @@ export function EntryEditor({
             </Text>
           )}
         </Pressable>
+
+        {savingLabel ? (
+          <Text
+            accessibilityRole="alert"
+            className="mt-sm text-center text-secondary font-body text-content-secondary"
+          >
+            {savingLabel}
+          </Text>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

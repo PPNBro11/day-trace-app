@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import LogOut from "lucide-react-native/icons/log-out";
 import Moon from "lucide-react-native/icons/moon";
+import Trash from "lucide-react-native/icons/trash";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -20,6 +21,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { AuthBanner } from "@/components/auth/AuthBanner";
+import { DeleteAccountModal } from "@/components/auth/DeleteAccountModal";
 import { getFloatingTabBarSpace } from "@/constants/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { describeAuthError } from "@/services/auth/authErrors";
@@ -83,12 +85,13 @@ const styles = StyleSheet.create({
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
-  const { colors, preference, setPreference } = useTheme();
+  const { colors, preference, setPreference, syncError } = useTheme();
   const { user } = useAuth();
   const reduceMotion = useReducedMotion();
   const [trackWidth, setTrackWidth] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [deleteVisible, setDeleteVisible] = useState(false);
   const translateX = useSharedValue(0);
   const hasPositionedRef = useRef(false);
   const previousWidthRef = useRef(0);
@@ -311,8 +314,58 @@ export default function SettingsScreen() {
               );
             })}
           </View>
+
+          {syncError ? (
+            <View className="mt-lg">
+              <AuthBanner message={syncError} />
+            </View>
+          ) : null}
+        </View>
+
+        <Text className="mt-xxxl text-caption font-body-medium uppercase tracking-widest text-accent-text">
+          Data &amp; privacy
+        </Text>
+
+        <View className="mt-md rounded-xxl border border-border bg-surface p-xl">
+          <View className="flex-row items-center">
+            <View
+              className="h-[60px] w-[60px] items-center justify-center rounded-full"
+              style={{ backgroundColor: `${colors.error}14` }}
+            >
+              <Trash color={colors.error} size={26} strokeWidth={2} />
+            </View>
+            <View className="ml-lg flex-1">
+              <Text className="text-card font-heading text-content-primary">
+                Delete account
+              </Text>
+              <Text className="mt-xs text-secondary text-content-secondary">
+                Permanently remove your journal, photos and account.
+              </Text>
+            </View>
+          </View>
+
+          <Pressable
+            onPress={() => setDeleteVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Delete my account"
+            className="mt-xl min-h-[48px] flex-row items-center justify-center rounded-pill border px-xl active:opacity-70"
+            style={{ borderColor: colors.error }}
+          >
+            <Text
+              className="text-secondary font-heading"
+              style={{ color: colors.error }}
+            >
+              Delete account
+            </Text>
+          </Pressable>
         </View>
       </ScrollView>
+
+      <DeleteAccountModal
+        visible={deleteVisible}
+        email={user?.email ?? null}
+        onClose={() => setDeleteVisible(false)}
+      />
     </View>
   );
 }

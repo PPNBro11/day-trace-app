@@ -1,7 +1,10 @@
 import type { User } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { deleteDoc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 
 import { firestore } from "@/lib/firebase";
+
+import { assertCurrentUser } from "@/services/auth/authInstance";
+import { profileDocument, requireFirestore } from "@/services/firestore/collections";
 
 export type UserProfileInput = {
   firstName?: string;
@@ -25,7 +28,7 @@ export async function ensureUserProfile(
   }
 
   try {
-    const profileRef = doc(firestore, "users", user.uid);
+    const profileRef = profileDocument(user.uid);
     const snapshot = await getDoc(profileRef);
     const fallbackName = [input.firstName, input.lastName]
       .map((part) => part?.trim())
@@ -62,4 +65,11 @@ export async function ensureUserProfile(
   } catch (error) {
     console.warn("Could not sync the user profile", error);
   }
+}
+
+/** Removes the profile document during account deletion. */
+export async function deleteUserProfile(uid: string): Promise<void> {
+  assertCurrentUser(uid);
+  requireFirestore();
+  await deleteDoc(profileDocument(uid));
 }

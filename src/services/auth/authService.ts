@@ -1,15 +1,26 @@
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
   type UserCredential,
 } from "firebase/auth";
+import { Image } from "expo-image";
 
-import { ensureUserProfile } from "@/services/user/profileService";
+import { discardAllDraftSessions } from "@/services/attachmentService";
+import { deleteAllEntries } from "@/services/journalService";
+import {
+  clearCachedThemePreference,
+  deleteUserSettings,
+} from "@/services/settingsService";
+import { deleteAllLocalPhotos } from "@/services/storage/photoService";
+import { deleteUserProfile, ensureUserProfile } from "@/services/user/profileService";
 
-import { requireAuth } from "./authInstance";
+import { requireAuth, requireCurrentUid } from "./authInstance";
 
 export type EmailSignUpInput = {
   firstName: string;
@@ -85,6 +96,63 @@ export async function sendPasswordReset(email: string): Promise<void> {
   }
 }
 
+async function clearLocalCaches(uid: string): Promise<void> {
+  await clearCachedThemePreference(uid).catch(() => {});
+
+  // Unsaved photos from the previous account must never appear for the next
+  // person who signs in on this device.
+  discardAllDraftSessions();
+
+  try {
+    await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache()]);
+  } catch (error) {
+    console.warn("Could not clear cached journal photos", error);
+  }
+}
+
 export async function signOutUser(): Promise<void> {
-  await signOut(requireAuth());
+  const auth = requireAuth();
+  const uid = auth.currentUser?.uid ?? null;
+
+  await signOut(auth);
+
+  if (uid) {
+    await clearLocalCaches(uid);
+  }
+}
+
+/**
+ * Permanently deletes the signed-in account and every piece of data that
+ * belongs to it.
+ *
+ * The password is used to satisfy Firebase's recent-login requirement before
+ * anything is destroyed. Deletion order is deliberate: Firestore documents,
+ * local photos, then the Authentication account. If a step fails the account
+ * remains and the whole operation can be retried safely.
+ */
+export async function deleteAccountAndData(password: string): Promise<void> {
+  const auth = requireAuth();
+  const user = auth.currentUser;
+  const uid = requireCurrentUid();
+
+  if (!user || !user.email) {
+    throw new Error("This account has no email address to confirm.");
+  }
+
+  await reauthenticateWithCredential(
+    user,
+    EmailAuthProvider.credential(user.email, password),
+  );
+
+  await deleteAllEntries(uid);
+  await deleteUserSettings(uid);
+  await deleteUserProfile(uid);
+
+  // Local photos are removed last, after Firestore no longer references them,
+  // so a failure here leaves a retryable account rather than entries pointing
+  // at files that no longer exist.
+  await deleteAllLocalPhotos(uid);
+  await clearLocalCaches(uid);
+
+  await deleteUser(user);
 }

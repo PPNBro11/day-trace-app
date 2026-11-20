@@ -5,8 +5,10 @@ rules_version = '2';
 // Layout
 //   users/{userId}/journal/{entryId}/{photoId}.jpg
 //
-// Only the owning user may read, upload or delete their own photos. Uploads are
-// restricted to compressed image types under 5 MB. Everything else is denied.
+// Only the owning user may read, upload, list or delete their own photos.
+// Uploads are restricted to compressed image types under 5 MB. Everything else
+// is denied. Listing the journal prefix is required so account deletion can
+// remove every object, including files left behind by an interrupted save.
 
 service firebase.storage {
   match /b/{bucket}/o {
@@ -24,7 +26,14 @@ service firebase.storage {
         && request.resource.contentType.matches('image/(jpeg|jpg|png|webp|heic|heif)');
     }
 
-    match /users/{userId}/journal/{entryId}/{fileName} {
+    // The journal root itself is listable (not writable) so the app can
+    // enumerate a user's entries during account deletion.
+    match /users/{userId}/journal {
+      allow get, list: if isOwner(userId);
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId}/journal/{allPaths=**} {
       allow get, list: if isOwner(userId);
 
       allow create: if isOwner(userId) && isValidImage();

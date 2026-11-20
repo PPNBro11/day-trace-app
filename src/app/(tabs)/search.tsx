@@ -4,7 +4,7 @@ export default function SearchScreen() {
   return (
     <ScreenPlaceholder
       title="Search"
-      description="Search your saved memories offline."
+      description="Search across your saved memories. Coming soon."
     />
   );
 }
